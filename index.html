@@ -58,6 +58,10 @@
   h1 { font-size: 1.5rem; margin: 0; }
   .subtitle { color: var(--muted); font-size: 0.875rem; margin: 4px 0 0; }
   .tabs { display: flex; gap: 8px; margin-top: 12px; }
+  .workflow-card { display: flex; flex-direction: column; gap: 12px; }
+  .modal-hint { margin: 0; }
+  #itemsList { margin-top: 12px; }
+  #emptyActive { margin-top: 12px; }
   .tab-btn {
     flex: 1;
     min-height: 44px;
@@ -133,14 +137,6 @@
     box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35), 0 4px 16px rgba(16, 185, 129, 0.35);
   }
   .hint { color: var(--muted); font-size: 0.875rem; margin: 0; }
-  /* Sync bar */
-  .sync-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
-  .sync-status { color: var(--muted); font-size: 0.875rem; flex: 1 1 220px; }
-  .sync-status strong { color: var(--text); font-weight: 700; }
-  .sync-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.875rem; }
-  .sync-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
-  .sync-actions button { flex: 0 1 auto; min-height: 44px; padding: 8px 12px; }
-  @media (max-width: 560px) { .sync-actions { margin-left: 0; } .sync-actions button { flex: 1 1 120px; } }
   /* Items */
   #itemsList, #historyList { display: flex; flex-direction: column; gap: 12px; }
   .item {
@@ -250,28 +246,18 @@
     <div class="title-row">
       <div>
         <h1>🛒 Pirkinių sąrašas</h1>
-          <p class="subtitle">Bendrinamas 2 žmonių · išsaugota šiame įrenginyje</p>
+          <p class="subtitle">Bendrinamas sąrašas · atnaujinamas visiems tiesiogiai</p>
       </div>
     </div>
-    <nav class="tabs" aria-label="Peržiūros">
-      <button type="button" class="tab-btn active" data-tab="active" aria-selected="true">Aktyvus sąrašas</button>
-      <button type="button" class="tab-btn" data-tab="history" aria-selected="false">Istorija</button>
+    <nav class="tabs" role="tablist" aria-label="Peržiūros">
+      <button type="button" class="tab-btn active" role="tab" data-tab="active" aria-controls="activeView" aria-selected="true">Aktyvus sąrašas</button>
+      <button type="button" class="tab-btn" role="tab" data-tab="history" aria-controls="historyView" aria-selected="false">Istorija</button>
     </nav>
     <div class="progress-wrap" aria-live="polite">
       <div class="progress-text"><span id="progressLabel">0 / 0 prekių nupirkta</span><span id="progressPct">0%</span></div>
       <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
     </div>
   </header>
-
-  <div id="syncBar" class="card sync-bar">
-    <p class="sync-status" id="syncStatus" aria-live="polite">Tik šiame įrenginyje (neprisijungta)</p>
-    <span class="sync-code" id="listCodeValue" title="Sąrašo kodas"></span>
-    <div class="sync-actions">
-      <button type="button" id="copyLinkBtn">Kopijuoti nuorodą</button>
-      <button type="button" id="changeCodeBtn">Keisti kodą</button>
-      <button type="button" id="refreshBtn">Atnaujinti</button>
-    </div>
-  </div>
 
   <main>
     <!-- ACTIVE VIEW -->
@@ -312,7 +298,7 @@
         <option value="Kiti"></option>
       </datalist>
 
-      <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="card workflow-card">
         <div class="actions-row">
           <button type="button" id="archiveBtn" class="btn-primary" disabled>Užbaigti ir archyvuoti sąrašą</button>
           <button type="button" id="abandonBtn" class="btn-danger" disabled>Atsisakyti sąrašo</button>
@@ -320,8 +306,8 @@
         <p class="hint" id="archiveHint">Pridėkite bent vieną prekę, kad galėtumėte archyvuoti arba atsisakyti šio sąrašo.</p>
       </div>
 
-      <div id="itemsList" style="margin-top:12px;"></div>
-      <div id="emptyActive" class="empty" style="margin-top:12px;">
+      <div id="itemsList"></div>
+      <div id="emptyActive" class="empty">
         <strong>Jūsų sąrašas tuščias</strong>
         Pridėkite pirmąją prekę aukščiau, kad pradėtumėte.
       </div>
@@ -329,7 +315,7 @@
 
     <!-- HISTORY VIEW -->
     <section id="historyView" hidden>
-      <div id="historyList" style="display:flex;flex-direction:column;gap:12px;"></div>
+      <div id="historyList"></div>
       <div id="emptyHistory" class="empty">
         <strong>Dar nėra istorijos</strong>
         Archyvuoti sąrašai čia pasirodys, kai užbaigsite arba atsisakysite sąrašo.
@@ -342,8 +328,8 @@
 <div id="abandonModal" class="modal-backdrop" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="abandonTitle">
     <h2 id="abandonTitle">Atsisakyti šio sąrašo?</h2>
-    <p class="hint" style="margin:0;">Pasirinktinai nurodykite, kodėl apsipirkimo kelionės nepavyko užbaigti. Galite archyvuoti visą sąrašą arba perkelti nepažymėtas prekes į naują aktyvų sąrašą.</p>
-    <label for="reasonInput">Priežastis (neprivaloma)
+    <p class="hint modal-hint">Pasirinktinai nurodykite, kodėl apsipirkimo kelionės nepavyko užbaigti. Galite archyvuoti visą sąrašą arba perkelti nepažymėtas prekes į naują aktyvų sąrašą.</p>
+    <label>Priežastis (neprivaloma)
       <textarea id="reasonInput" placeholder="pvz., Parduotuvė uždaryta, Prekių nebėra"></textarea>
     </label>
     <div class="modal-actions">
@@ -393,6 +379,7 @@
     TABLE: "grocery_lists"
   };
   var POLL_INTERVAL_MS = 8000;
+  var SHARED_LIST_ID = "grocery-list";
 
   var state = {
     version: SCHEMA_VERSION,
@@ -414,6 +401,7 @@
   var unsubscribeRealtime = null;
   var unsubscribeStorage = null;
   var remoteFetchInFlight = false;
+  var syncError = false;
   var lastRemoteDataJson = null;
   var editingId = null;
   var expandedHistoryId = null;
@@ -440,11 +428,6 @@
   var abandonCarryBtn = document.getElementById("abandonCarryBtn");
   var abandonCancelBtn = document.getElementById("abandonCancelBtn");
   var toastContainer = document.getElementById("toastContainer");
-  var syncStatus = document.getElementById("syncStatus");
-  var listCodeValue = document.getElementById("listCodeValue");
-  var copyLinkBtn = document.getElementById("copyLinkBtn");
-  var changeCodeBtn = document.getElementById("changeCodeBtn");
-  var refreshBtn = document.getElementById("refreshBtn");
   var subtitleEl = document.querySelector(".subtitle");
 
   function uid() {
@@ -734,10 +717,16 @@
     pendingRemoteSave = false;
     var snapshot = stateSnapshot();
     lastRemoteDataJson = JSON.stringify(snapshot);
-    cloudAdapter.upsert(snapshot).catch(function () {
-      pendingRemoteSave = true;
-      renderSyncStatus();
-    });
+    cloudAdapter.upsert(snapshot)
+      .then(function () {
+        syncError = false;
+        renderSyncStatus();
+      })
+      .catch(function () {
+        pendingRemoteSave = true;
+        syncError = true;
+        renderSyncStatus();
+      });
   }
 
   // Merge a remote snapshot into local state. Latest updatedAt wins per
@@ -877,6 +866,7 @@
     renderSyncStatus();
     return cloudAdapter.fetchRow().then(function (remote) {
       remoteFetchInFlight = false;
+      syncError = false;
       if (!remote || typeof remote !== "object") return false;
       var remoteJson = JSON.stringify(remote);
       if (remoteJson === lastRemoteDataJson) return false;
@@ -908,6 +898,7 @@
       return true;
     }).catch(function () {
       remoteFetchInFlight = false;
+      syncError = true;
       renderSyncStatus();
       return false;
     }).then(function (changed) {
@@ -942,21 +933,10 @@
   }
 
   function renderSyncStatus() {
-    if (!syncStatus) return;
-    if (!syncEnabled || !cloudAdapter) {
-      syncStatus.textContent = "Tik šiame įrenginyje (neprisijungta)";
-    } else if (remoteFetchInFlight) {
-      syncStatus.textContent = "Sinchronizuojama…";
-    } else if (pendingRemoteSave) {
-      syncStatus.textContent = "Saugoma bendrame sąraše…";
-    } else {
-      syncStatus.textContent = "Bendras sąrašas: " + listId + " · sinchronizuota";
-    }
-    if (listCodeValue) listCodeValue.textContent = listId ? "Kodas: " + listId : "";
     if (subtitleEl) {
       subtitleEl.textContent = syncEnabled
-        ? "Bendrinamas 2 žmonių · bendras sąrašas " + listId
-        : "Bendrinamas 2 žmonių · išsaugota šiame įrenginyje";
+        ? "Bendrinamas sąrašas · atnaujinamas visiems tiesiogiai"
+        : "Bendrinamas sąrašas · įsijungta vietinė saugykla";
     }
   }
 
@@ -1332,7 +1312,7 @@
       save();
       render();
       toast("Sąrašas atkurtas į aktyvų sąrašą");
-      setActiveTab("active", false);
+      setActiveTab("active", true);
     } else if (btn.dataset.historyAction === "duplicate") {
       var copies = state.history[idx].items.map(freshCopy);
       state.items = state.items.concat(copies);
@@ -1340,7 +1320,7 @@
       save();
       render();
       toast("Kopijuota " + copies.length + " prekių (-ės) į aktyvų sąrašą");
-      setActiveTab("active", false);
+      setActiveTab("active", true);
     } else if (btn.dataset.historyAction === "delete") {
       state.history.splice(idx, 1);
       if (state.deletedHistoryIds.indexOf(id) === -1) state.deletedHistoryIds.push(id);
@@ -1352,55 +1332,13 @@
     }
   });
 
-  // Sync-bar controls: copy the share link, switch list code, manual refresh.
-  if (copyLinkBtn) {
-    copyLinkBtn.addEventListener("click", function () {
-      var url = window.location.href.split("#")[0] + "#list=" + listId;
-      function done() { toast("Nuoroda nukopijuota: " + url); }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(done, function () {
-          window.prompt("Kopijuokite nuorodą:", url);
-        });
-      } else {
-        window.prompt("Kopijuokite nuorodą:", url);
-      }
-    });
-  }
-  if (changeCodeBtn) {
-    changeCodeBtn.addEventListener("click", function () {
-      var next = window.prompt("Įveskite sąrašo kodą (pvz., " + generateListId() + "):", listId || "");
-      if (next === null) return;
-      next = next.trim();
-      if (!isValidListId(next)) {
-        toast("Neteisingas kodas. Naudokite 3–32 simbolių raides, skaitmenis, - arba _.", true);
-        return;
-      }
-      if (next === listId) return;
-      switchToList(next);
-      toast("Sąrašas pakeistas į: " + next);
-    });
-  }
-  if (refreshBtn) {
-    refreshBtn.addEventListener("click", function () {
-      if (!syncEnabled || !cloudAdapter) {
-        toast("Sinchronizacija neįjungta (nustatykite SYNC_CONFIG).", true);
-        return;
-      }
-      refreshFromRemote(true);
-    });
-  }
-  window.addEventListener("hashchange", function () {
-    var id = getListIdFromHash();
-    if (id && id !== listId) switchToList(id);
-  });
-
-  // Initialise on DOMContentLoaded: resolve the shared list code from the
-  // hash (generating one when missing), load the local cache, render, then
-  // merge the remote snapshot when sync is configured. Cross-tab updates
-  // (via the adapter's storage-event subscription) re-hydrate and re-render.
+  // Initialise the single shared list on DOMContentLoaded: load the local
+  // cache, render, then merge and watch the remote Supabase snapshot.
   document.addEventListener("DOMContentLoaded", function () {
-    listId = getListIdFromHash() || generateListId();
-    setHashListId(listId);
+    listId = SHARED_LIST_ID;
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
     localAdapter = createLocalAdapter(listId);
     loadLocal();
     applyTab(state.activeTab);
