@@ -133,6 +133,14 @@
     box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35), 0 4px 16px rgba(16, 185, 129, 0.35);
   }
   .hint { color: var(--muted); font-size: 0.875rem; margin: 0; }
+  /* Sync bar */
+  .sync-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+  .sync-status { color: var(--muted); font-size: 0.875rem; flex: 1 1 220px; }
+  .sync-status strong { color: var(--text); font-weight: 700; }
+  .sync-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.875rem; }
+  .sync-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  .sync-actions button { flex: 0 1 auto; min-height: 44px; padding: 8px 12px; }
+  @media (max-width: 560px) { .sync-actions { margin-left: 0; } .sync-actions button { flex: 1 1 120px; } }
   /* Items */
   #itemsList, #historyList { display: flex; flex-direction: column; gap: 12px; }
   .item {
@@ -255,6 +263,16 @@
     </div>
   </header>
 
+  <div id="syncBar" class="card sync-bar">
+    <p class="sync-status" id="syncStatus" aria-live="polite">Tik šiame įrenginyje (neprisijungta)</p>
+    <span class="sync-code" id="listCodeValue" title="Sąrašo kodas"></span>
+    <div class="sync-actions">
+      <button type="button" id="copyLinkBtn">Kopijuoti nuorodą</button>
+      <button type="button" id="changeCodeBtn">Keisti kodą</button>
+      <button type="button" id="refreshBtn">Atnaujinti</button>
+    </div>
+  </div>
+
   <main>
     <!-- ACTIVE VIEW -->
     <section id="activeView">
@@ -342,22 +360,61 @@
 (function () {
   "use strict";
 
-  // Persistence: single-device localStorage by default. The SYNC_CONFIG slot
-  // below is reserved for a future shared backend (e.g. Supabase or a REST
-  // API keyed by roomId). It is intentionally disabled and does not affect
-  // offline behaviour; see SharedBackendAdapter.
+  // Persistence: localStorage is always used as an offline cache (one key
+  // per shared list, plus the legacy global key for migration). When
+  // SUPABASE_URL / SUPABASE_ANON_KEY below are real values, the same state
+  // is also upserted to Supabase (table "grocery_lists": id text primary
+  // key, data jsonb not null, updated_at timestamptz default now()) and
+  // kept live via Realtime when available, with polling as a fallback.
+  // Empty / placeholder values mean local-only mode.
+  //
+  // Supabase setup (run once, in the SQL editor):
+  //   create table if not exists public.grocery_lists (
+  //     id text primary key,
+  //     data jsonb not null,
+  //     updated_at timestamptz not null default now()
+  //   );
+  //   alter table public.grocery_lists enable row level security;
+  //   create policy "Shared lists are world-readable by code"
+  //     on public.grocery_lists for select to anon using (true);
+  //   create policy "Shared lists are world-writable by code"
+  //     on public.grocery_lists for insert to anon with check (true);
+  //   create policy "Shared lists are world-updatable by code"
+  //     on public.grocery_lists for update to anon using (true) with check (true);
+  //   -- enable Realtime for this table: Dashboard > Database > Replication.
+  // Anyone holding a list link can read/write that list by its code; treat
+  // codes like passwords and do not store anything sensitive in lists.
   var STORAGE_KEY = "grocery_list_state_v1";
   var LEGACY_STORAGE_KEY = "groceryList.v1";
   var SCHEMA_VERSION = 1;
   var SYNC_CONFIG = {
-    enabled: false,
-    backend: "rest", // "rest" | "supabase"
-    roomId: null,
-    url: null,
-    apiKey: null
+    SUPABASE_URL: "",      // e.g. "https://abcdefg.supabase.co"
+    SUPABASE_ANON_KEY: "", // the project's anon / publishable key
+    TABLE: "grocery_lists"
   };
+  var POLL_INTERVAL_MS = 8000;
 
-  var state = { version: SCHEMA_VERSION, items: [], history: [], activeTab: "active" };
+  var state = {
+    version: SCHEMA_VERSION,
+    items: [],
+    history: [],
+    activeTab: "active",
+    updatedAt: 0,
+    deletedIds: [],
+    deletedHistoryIds: []
+  };
+  var listId = null;
+  var syncEnabled = false;
+  var localAdapter = null;
+  var cloudAdapter = null;
+  var initialSyncDone = false;
+  var pendingRemoteSave = false;
+  var remoteSaveTimer = null;
+  var pollTimer = null;
+  var unsubscribeRealtime = null;
+  var unsubscribeStorage = null;
+  var remoteFetchInFlight = false;
+  var lastRemoteDataJson = null;
   var editingId = null;
   var expandedHistoryId = null;
 
@@ -383,6 +440,12 @@
   var abandonCarryBtn = document.getElementById("abandonCarryBtn");
   var abandonCancelBtn = document.getElementById("abandonCancelBtn");
   var toastContainer = document.getElementById("toastContainer");
+  var syncStatus = document.getElementById("syncStatus");
+  var listCodeValue = document.getElementById("listCodeValue");
+  var copyLinkBtn = document.getElementById("copyLinkBtn");
+  var changeCodeBtn = document.getElementById("changeCodeBtn");
+  var refreshBtn = document.getElementById("refreshBtn");
+  var subtitleEl = document.querySelector(".subtitle");
 
   function uid() {
     if (window.crypto && typeof window.crypto.randomUUID === "function") {
@@ -449,38 +512,280 @@
     return function () { window.removeEventListener("storage", handler, false); };
   };
 
-  // Stub for a future shared backend (Supabase / REST keyed by roomId).
-  // Not wired in: load() returns null and save() is a no-op, so offline
-  // behaviour is unchanged until a real backend is implemented.
-  function SharedBackendAdapter(config) { this.config = config; }
-  SharedBackendAdapter.prototype.load = function () { return null; };
-  SharedBackendAdapter.prototype.save = function () { return false; };
-  SharedBackendAdapter.prototype.subscribe = function () { return function () {}; };
-
-  function getStorageAdapter() {
-    if (SYNC_CONFIG.enabled && SYNC_CONFIG.roomId && SYNC_CONFIG.url) {
-      // SharedBackendAdapter is still a stub; fall back to local storage
-      // rather than losing data until a real backend is implemented.
-      console.warn("Shared backend is not implemented yet; using localStorage.");
-    }
-    return new LocalStorageAdapter(STORAGE_KEY, LEGACY_STORAGE_KEY);
+  function isPlaceholderConfig(value) {
+    if (typeof value !== "string" || !value.trim()) return true;
+    var v = value.trim().toLowerCase();
+    return v.indexOf("your-") === 0 || v.indexOf("your_") === 0 ||
+      v.indexOf("placeholder") !== -1 || v === "todo" || v === "***" ||
+      v.indexOf("example") !== -1 || v.indexOf("xxx") !== -1;
   }
 
-  var storage = getStorageAdapter();
+  function syncIsConfigured() {
+    var url = SYNC_CONFIG.SUPABASE_URL || "";
+    var key = SYNC_CONFIG.SUPABASE_ANON_KEY || "";
+    return /^https?:\/\//.test(url.trim()) && !isPlaceholderConfig(url) &&
+      !isPlaceholderConfig(key) && key.trim().length > 10;
+  }
+
+  function isValidListId(value) {
+    return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$/.test(value);
+  }
+
+  function generateListId() {
+    var alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    var code = "";
+    var bytes = new Uint8Array(6);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    for (var j = 0; j < bytes.length; j++) code += alphabet[bytes[j] % alphabet.length];
+    return code;
+  }
+
+  function getListIdFromHash() {
+    var hash = window.location.hash || "";
+    var match = hash.match(/(?:^#|&)list=([^&]+)/);
+    if (!match) return null;
+    try {
+      var id = decodeURIComponent(match[1]).trim();
+      return isValidListId(id) ? id : null;
+    } catch (e) { return null; }
+  }
+
+  function setHashListId(id) {
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState(null, "", "#list=" + encodeURIComponent(id));
+    } else {
+      window.location.hash = "list=" + encodeURIComponent(id);
+    }
+  }
+
+  // Supabase adapter: REST fetch/upsert for state, plus an optional
+  // Realtime subscription (via the Supabase JS client loaded from CDN)
+  // when the client can be loaded. Polling in the app layer covers the
+  // case where Realtime is unavailable. All methods are async.
+  function SupabaseAdapter(url, anonKey, table, id) {
+    this.url = String(url).trim().replace(/\/+$/, "");
+    this.anonKey = String(anonKey).trim();
+    this.table = table || "grocery_lists";
+    this.id = id;
+    this.client = null;
+    this.clientPromise = null;
+  }
+
+  SupabaseAdapter.prototype.restUrl = function () {
+    return this.url + "/rest/v1/" + encodeURIComponent(this.table);
+  };
+
+  SupabaseAdapter.prototype.headers = function (extra) {
+    var h = {
+      "apikey": this.anonKey,
+      "Authorization": "Bearer " + this.anonKey,
+      "Accept": "application/json"
+    };
+    if (extra) for (var k in extra) if (extra.hasOwnProperty(k)) h[k] = extra[k];
+    return h;
+  };
+
+  SupabaseAdapter.prototype.fetchRow = function () {
+    var self = this;
+    return fetch(this.restUrl() + "?select=*&id=eq." + encodeURIComponent(this.id), {
+      method: "GET", headers: this.headers()
+    }).then(function (res) {
+      if (!res.ok) throw new Error("Supabase fetch failed: " + res.status);
+      return res.json();
+    }).then(function (rows) {
+      if (!Array.isArray(rows) || !rows.length) return null;
+      var row = rows[0];
+      if (!row || !row.data || typeof row.data !== "object") return null;
+      return row.data;
+    });
+  };
+
+  SupabaseAdapter.prototype.upsert = function (snapshot) {
+    return fetch(this.restUrl() + "?on_conflict=id", {
+      method: "POST",
+      headers: this.headers({
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates,return=minimal"
+      }),
+      body: JSON.stringify([{
+        id: this.id,
+        data: snapshot,
+        updated_at: new Date(snapshot.updatedAt || Date.now()).toISOString()
+      }])
+    }).then(function (res) {
+      if (!res.ok) throw new Error("Supabase upsert failed: " + res.status);
+    });
+  };
+
+  // Loads the Supabase JS client from CDN (once) so Realtime can be used.
+  // Resolves to null when the CDN is unreachable — polling still applies.
+  SupabaseAdapter.prototype.loadClient = function () {
+    if (this.client) return Promise.resolve(this.client);
+    if (this.clientPromise) return this.clientPromise;
+    var self = this;
+    this.clientPromise = new Promise(function (resolve) {
+      function init() {
+        if (!window.supabase || typeof window.supabase.createClient !== "function") {
+          resolve(null);
+          return;
+        }
+        try {
+          self.client = window.supabase.createClient(self.url, self.anonKey);
+          resolve(self.client);
+        } catch (e) { resolve(null); }
+      }
+      if (window.supabase && typeof window.supabase.createClient === "function") {
+        init();
+        return;
+      }
+      var script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js";
+      script.onload = init;
+      script.onerror = function () { resolve(null); };
+      document.head.appendChild(script);
+    });
+    return this.clientPromise;
+  };
+
+  // Returns an unsubscribe function. Callback receives parsed row data.
+  SupabaseAdapter.prototype.subscribe = function (onChange) {
+    var self = this;
+    var channel = null;
+    var cancelled = false;
+    this.loadClient().then(function (client) {
+      if (cancelled || !client) return;
+      try {
+        channel = client
+          .channel("grocery_lists:" + self.id)
+          .on("postgres_changes", {
+            event: "*",
+            schema: "public",
+            table: self.table,
+            filter: "id=eq." + self.id
+          }, function (payload) {
+            var row = payload && payload.new;
+            if (row && row.data && typeof row.data === "object") onChange(row.data);
+          })
+          .subscribe();
+      } catch (e) { /* Realtime unavailable; polling fallback remains */ }
+    });
+    return function () {
+      cancelled = true;
+      if (channel && self.client && typeof self.client.removeChannel === "function") {
+        try { self.client.removeChannel(channel); } catch (e) { /* ignore */ }
+      }
+    };
+  };
+
+  function createLocalAdapter(id) {
+    return new LocalStorageAdapter(STORAGE_KEY + ":" + id, LEGACY_STORAGE_KEY);
+  }
+
+  function itemTs(item) {
+    return typeof item.updatedAt === "number" ? item.updatedAt : 0;
+  }
 
   function stateSnapshot() {
     return {
       version: SCHEMA_VERSION,
+      listId: listId,
+      updatedAt: state.updatedAt || 0,
       items: state.items,
       history: state.history,
-      activeTab: state.activeTab === "history" ? "history" : "active"
+      activeTab: state.activeTab === "history" ? "history" : "active",
+      deletedIds: state.deletedIds || [],
+      deletedHistoryIds: state.deletedHistoryIds || []
     };
   }
 
+  // Local-first save: always write the cache immediately, then (debounced)
+  // upsert the same snapshot to the cloud when sync is configured.
   function save() {
-    if (!storage.save(stateSnapshot())) {
+    if (!localAdapter) return;
+    var snapshot = stateSnapshot();
+    if (!localAdapter.save(snapshot)) {
       toast("Nepavyko išsaugoti į vietinę saugyklą.", true);
     }
+    if (cloudAdapter) scheduleRemoteSave();
+  }
+
+  // Bump the list timestamp (and the item's, when given) before saving.
+  function touchList(item) {
+    var now = Date.now();
+    state.updatedAt = now;
+    if (item) item.updatedAt = now;
+  }
+
+  function scheduleRemoteSave() {
+    if (!cloudAdapter) return;
+    pendingRemoteSave = true;
+    if (remoteSaveTimer) clearTimeout(remoteSaveTimer);
+    remoteSaveTimer = setTimeout(flushRemoteSave, 400);
+  }
+
+  function flushRemoteSave() {
+    remoteSaveTimer = null;
+    if (!cloudAdapter || !pendingRemoteSave) return;
+    pendingRemoteSave = false;
+    var snapshot = stateSnapshot();
+    lastRemoteDataJson = JSON.stringify(snapshot);
+    cloudAdapter.upsert(snapshot).catch(function () {
+      pendingRemoteSave = true;
+      renderSyncStatus();
+    });
+  }
+
+  // Merge a remote snapshot into local state. Latest updatedAt wins per
+  // item / history entry; tombstones remove deleted entries. An empty
+  // local state never wipes non-empty remote data, and unknown items are
+  // adopted from the other side.
+  function mergeSnapshots(local, remote) {
+    var localItems = Array.isArray(local.items) ? local.items : [];
+    var remoteItems = Array.isArray(remote.items) ? remote.items : [];
+    var deleted = {};
+    (local.deletedIds || []).concat(remote.deletedIds || []).forEach(function (id) { deleted[id] = true; });
+    var byId = {};
+    localItems.concat(remoteItems).forEach(function (raw) {
+      var item = normalizeItem(raw);
+      if (!item || deleted[item.id]) return;
+      var existing = byId[item.id];
+      if (!existing || itemTs(item) >= itemTs(existing)) byId[item.id] = item;
+    });
+    // Preserve the local order, then append remote-only items.
+    var mergedItems = [];
+    var seen = {};
+    localItems.forEach(function (raw) {
+      var item = byId[raw && raw.id];
+      if (item && !seen[item.id]) { seen[item.id] = true; mergedItems.push(item); }
+    });
+    remoteItems.forEach(function (raw) {
+      var item = byId[raw && raw.id];
+      if (item && !seen[item.id]) { seen[item.id] = true; mergedItems.push(item); }
+    });
+
+    var delHist = {};
+    (local.deletedHistoryIds || []).concat(remote.deletedHistoryIds || []).forEach(function (id) { delHist[id] = true; });
+    var histById = {};
+    normalizeHistory(local.history).concat(normalizeHistory(remote.history)).forEach(function (entry) {
+      if (delHist[entry.id]) return;
+      var existing = histById[entry.id];
+      if (!existing || entry.updatedAt >= (existing.updatedAt || 0)) histById[entry.id] = entry;
+    });
+    var mergedHistory = Object.keys(histById).map(function (id) { return histById[id]; })
+      .sort(function (a, b) { return (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt); });
+
+    return {
+      items: mergedItems,
+      history: mergedHistory,
+      activeTab: local.activeTab === "history" || remote.activeTab === "history" ? "history" : "active",
+      updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0),
+      deletedIds: Object.keys(deleted),
+      deletedHistoryIds: Object.keys(delHist)
+    };
   }
 
   function normalizeItem(raw) {
@@ -494,7 +799,8 @@
       unit: String(raw.unit || "").trim(),
       category: String(raw.category || "").trim(),
       addedBy: raw.addedBy === "Person 2" ? "Person 2" : (raw.addedBy ? String(raw.addedBy) : "Person 1"),
-      done: Boolean(raw.done)
+      done: Boolean(raw.done),
+      updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : 0
     };
   }
 
@@ -508,6 +814,7 @@
         status: entry.status === "Abandoned" ? "Abandoned" : "Completed",
         reason: String(entry.reason || "").trim(),
         createdAt: typeof entry.createdAt === "number" ? entry.createdAt : Date.now(),
+        updatedAt: typeof entry.updatedAt === "number" ? entry.updatedAt : (typeof entry.createdAt === "number" ? entry.createdAt : Date.now()),
         items: entry.items.map(normalizeItem).filter(Boolean)
       };
     });
@@ -521,10 +828,16 @@
       state.items = parsed.map(normalizeItem).filter(Boolean);
       state.history = [];
       state.activeTab = "active";
+      state.updatedAt = 0;
+      state.deletedIds = [];
+      state.deletedHistoryIds = [];
     } else if (parsed && typeof parsed === "object") {
       state.items = Array.isArray(parsed.items) ? parsed.items.map(normalizeItem).filter(Boolean) : [];
       state.history = normalizeHistory(parsed.history);
       state.activeTab = parsed.activeTab === "history" ? "history" : "active";
+      state.updatedAt = typeof parsed.updatedAt === "number" ? parsed.updatedAt : 0;
+      state.deletedIds = Array.isArray(parsed.deletedIds) ? parsed.deletedIds.slice() : [];
+      state.deletedHistoryIds = Array.isArray(parsed.deletedHistoryIds) ? parsed.deletedHistoryIds.slice() : [];
     } else {
       return false;
     }
@@ -532,20 +845,139 @@
     return true;
   }
 
-  // Hydrate state via the storage adapter. Corrupt or unavailable data
-  // falls back to defaults without breaking rendering.
-  function load() {
+  // Hydrate state from the per-list localStorage cache. Corrupt or
+  // unavailable data falls back to defaults without breaking rendering.
+  function loadLocal() {
     try {
-      if (!applyLoadedState(storage.load())) {
+      if (localAdapter && !applyLoadedState(localAdapter.load())) {
         state.items = [];
         state.history = [];
         state.activeTab = "active";
+        state.updatedAt = 0;
+        state.deletedIds = [];
+        state.deletedHistoryIds = [];
       }
     } catch (e) {
       state.items = [];
       state.history = [];
       state.activeTab = "active";
+      state.updatedAt = 0;
+      state.deletedIds = [];
+      state.deletedHistoryIds = [];
     }
+  }
+
+  // Fetch the remote snapshot and merge it with local state. Safe to call
+  // repeatedly: identical payloads are ignored, and our own pending writes
+  // are never overwritten by a stale echo. Returns a promise.
+  function refreshFromRemote(manual) {
+    if (!cloudAdapter || remoteFetchInFlight) return Promise.resolve(false);
+    remoteFetchInFlight = true;
+    renderSyncStatus();
+    return cloudAdapter.fetchRow().then(function (remote) {
+      remoteFetchInFlight = false;
+      if (!remote || typeof remote !== "object") return false;
+      var remoteJson = JSON.stringify(remote);
+      if (remoteJson === lastRemoteDataJson) return false;
+      if (!initialSyncDone) {
+        var localSnapshot = stateSnapshot();
+        var localEmpty = !localSnapshot.items.length && !localSnapshot.history.length;
+        if (localEmpty && (remote.items && remote.items.length || remote.history && remote.history.length)) {
+          applyLoadedState(remote);
+          localAdapter.save(stateSnapshot());
+          lastRemoteDataJson = remoteJson;
+          initialSyncDone = true;
+          render();
+          return true;
+        }
+        var merged = mergeSnapshots(localSnapshot, remote);
+        applyLoadedState(merged);
+        lastRemoteDataJson = remoteJson;
+        initialSyncDone = true;
+        if (JSON.stringify(stateSnapshot()) !== remoteJson || !localEmpty) localAdapter.save(stateSnapshot());
+        render();
+        return true;
+      }
+      if (pendingRemoteSave) return false;
+      var merged2 = mergeSnapshots(stateSnapshot(), remote);
+      applyLoadedState(merged2);
+      lastRemoteDataJson = remoteJson;
+      if (JSON.stringify(stateSnapshot()) !== remoteJson) localAdapter.save(stateSnapshot());
+      render();
+      return true;
+    }).catch(function () {
+      remoteFetchInFlight = false;
+      renderSyncStatus();
+      return false;
+    }).then(function (changed) {
+      renderSyncStatus();
+      if (manual && !changed) toast("Nėra naujovių iš bendro sąrašo.");
+      return changed;
+    });
+  }
+
+  function setupCloudSync() {
+    syncEnabled = syncIsConfigured();
+    if (!syncEnabled) {
+      cloudAdapter = null;
+      renderSyncStatus();
+      return;
+    }
+    cloudAdapter = new SupabaseAdapter(SYNC_CONFIG.SUPABASE_URL, SYNC_CONFIG.SUPABASE_ANON_KEY, SYNC_CONFIG.TABLE || "grocery_lists", listId);
+    unsubscribeRealtime = cloudAdapter.subscribe(function (remote) {
+      if (remote && typeof remote === "object") refreshFromRemote(false);
+    });
+    pollTimer = setInterval(function () {
+      if (document.visibilityState === "visible") refreshFromRemote(false);
+    }, POLL_INTERVAL_MS);
+  }
+
+  function teardownCloudSync() {
+    if (unsubscribeRealtime) { try { unsubscribeRealtime(); } catch (e) { /* ignore */ } unsubscribeRealtime = null; }
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    if (remoteSaveTimer) { clearTimeout(remoteSaveTimer); remoteSaveTimer = null; }
+    pendingRemoteSave = false;
+    cloudAdapter = null;
+  }
+
+  function renderSyncStatus() {
+    if (!syncStatus) return;
+    if (!syncEnabled || !cloudAdapter) {
+      syncStatus.textContent = "Tik šiame įrenginyje (neprisijungta)";
+    } else if (remoteFetchInFlight) {
+      syncStatus.textContent = "Sinchronizuojama…";
+    } else if (pendingRemoteSave) {
+      syncStatus.textContent = "Saugoma bendrame sąraše…";
+    } else {
+      syncStatus.textContent = "Bendras sąrašas: " + listId + " · sinchronizuota";
+    }
+    if (listCodeValue) listCodeValue.textContent = listId ? "Kodas: " + listId : "";
+    if (subtitleEl) {
+      subtitleEl.textContent = syncEnabled
+        ? "Bendrinamas 2 žmonių · bendras sąrašas " + listId
+        : "Bendrinamas 2 žmonių · išsaugota šiame įrenginyje";
+    }
+  }
+
+  function switchToList(id) {
+    if (!isValidListId(id) || id === listId) return;
+    teardownCloudSync();
+    initialSyncDone = false;
+    lastRemoteDataJson = null;
+    if (remoteSaveTimer) { clearTimeout(remoteSaveTimer); remoteSaveTimer = null; }
+    listId = id;
+    setHashListId(id);
+    localAdapter = createLocalAdapter(id);
+    loadLocal();
+    applyTab(state.activeTab);
+    renderSyncStatus();
+    render();
+    if (unsubscribeStorage) { try { unsubscribeStorage(); } catch (e) { /* ignore */ } }
+    unsubscribeStorage = localAdapter.subscribe(function (parsed) {
+      if (applyLoadedState(parsed)) { applyTab(state.activeTab); render(); }
+    });
+    setupCloudSync();
+    if (syncEnabled) refreshFromRemote(false);
   }
 
   function toast(message, isError) {
@@ -696,20 +1128,24 @@
     var copy = clone(item);
     copy.id = uid();
     copy.done = false;
+    copy.updatedAt = Date.now();
     return copy;
   }
 
   function archiveCurrent(status, reason) {
     if (!state.items.length) return;
+    var now = Date.now();
     state.history.unshift({
       id: uid(),
       status: status,
       reason: reason || "",
-      createdAt: Date.now(),
+      createdAt: now,
+      updatedAt: now,
       items: clone(state.items)
     });
     state.items = [];
     editingId = null;
+    touchList();
     save();
     render();
   }
@@ -723,18 +1159,21 @@
       nameInput.focus();
       return;
     }
-    state.items.push({
+    var newItem = {
       id: uid(),
       name: name,
       quantity: qtyInput.value.trim(),
       unit: unitInput.value.trim(),
       category: categoryInput.value.trim(),
       addedBy: addedByInput.value || "Person 1",
-      done: false
-    });
+      done: false,
+      updatedAt: Date.now()
+    };
+    state.items.push(newItem);
     addForm.reset();
     addedByInput.value = "Person 1";
     nameInput.focus();
+    touchList(newItem);
     save();
     render();
     toast("Prekė pridėta: " + name);
@@ -747,6 +1186,7 @@
       var item = findItem(target.dataset.id);
       if (!item) return;
       item.done = target.checked;
+      touchList(item);
       save();
       render();
     }
@@ -764,7 +1204,9 @@
     } else if (btn.dataset.action === "delete") {
       var item = findItem(id);
       state.items = state.items.filter(function (i) { return i.id !== id; });
+      if (state.deletedIds.indexOf(id) === -1) state.deletedIds.push(id);
       if (editingId === id) editingId = null;
+      touchList();
       save();
       render();
       toast("Ištrinta" + (item ? ": " + item.name : ""));
@@ -791,6 +1233,7 @@
     item.category = form.elements.category.value.trim();
     item.addedBy = form.elements.addedBy.value;
     editingId = null;
+    touchList(item);
     save();
     render();
     toast("Prekė atnaujinta: " + name);
@@ -861,6 +1304,7 @@
     closeAbandon();
     archiveCurrent("Abandoned", reason);
     state.items = unchecked;
+    touchList();
     save();
     render();
     toast("Nepažymėtos prekės perkeltos (" + unchecked.length + ")");
@@ -883,39 +1327,104 @@
     } else if (btn.dataset.historyAction === "restore") {
       state.items = state.history[idx].items.map(freshCopy);
       editingId = null;
+      touchList();
       save();
       render();
       toast("Sąrašas atkurtas į aktyvų sąrašą");
-      setActiveTab("active");
+      setActiveTab("active", false);
     } else if (btn.dataset.historyAction === "duplicate") {
       var copies = state.history[idx].items.map(freshCopy);
       state.items = state.items.concat(copies);
+      touchList();
       save();
       render();
       toast("Kopijuota " + copies.length + " prekių (-ės) į aktyvų sąrašą");
-      setActiveTab("active");
+      setActiveTab("active", false);
     } else if (btn.dataset.historyAction === "delete") {
       state.history.splice(idx, 1);
+      if (state.deletedHistoryIds.indexOf(id) === -1) state.deletedHistoryIds.push(id);
       if (expandedHistoryId === id) expandedHistoryId = null;
+      touchList();
       save();
       render();
       toast("Archyvuotas sąrašas ištrintas");
     }
   });
 
-  // Initialise on DOMContentLoaded: hydrate state, restore the saved tab,
-  // then re-render items, progress, and history. Cross-tab updates (via the
-  // adapter's storage-event subscription) re-hydrate and re-render as well.
+  // Sync-bar controls: copy the share link, switch list code, manual refresh.
+  if (copyLinkBtn) {
+    copyLinkBtn.addEventListener("click", function () {
+      var url = window.location.href.split("#")[0] + "#list=" + listId;
+      function done() { toast("Nuoroda nukopijuota: " + url); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(done, function () {
+          window.prompt("Kopijuokite nuorodą:", url);
+        });
+      } else {
+        window.prompt("Kopijuokite nuorodą:", url);
+      }
+    });
+  }
+  if (changeCodeBtn) {
+    changeCodeBtn.addEventListener("click", function () {
+      var next = window.prompt("Įveskite sąrašo kodą (pvz., " + generateListId() + "):", listId || "");
+      if (next === null) return;
+      next = next.trim();
+      if (!isValidListId(next)) {
+        toast("Neteisingas kodas. Naudokite 3–32 simbolių raides, skaitmenis, - arba _.", true);
+        return;
+      }
+      if (next === listId) return;
+      switchToList(next);
+      toast("Sąrašas pakeistas į: " + next);
+    });
+  }
+  if (refreshBtn) {
+    refreshBtn.addEventListener("click", function () {
+      if (!syncEnabled || !cloudAdapter) {
+        toast("Sinchronizacija neįjungta (nustatykite SYNC_CONFIG).", true);
+        return;
+      }
+      refreshFromRemote(true);
+    });
+  }
+  window.addEventListener("hashchange", function () {
+    var id = getListIdFromHash();
+    if (id && id !== listId) switchToList(id);
+  });
+
+  // Initialise on DOMContentLoaded: resolve the shared list code from the
+  // hash (generating one when missing), load the local cache, render, then
+  // merge the remote snapshot when sync is configured. Cross-tab updates
+  // (via the adapter's storage-event subscription) re-hydrate and re-render.
   document.addEventListener("DOMContentLoaded", function () {
-    load();
+    listId = getListIdFromHash() || generateListId();
+    setHashListId(listId);
+    localAdapter = createLocalAdapter(listId);
+    loadLocal();
     applyTab(state.activeTab);
     render();
-    storage.subscribe(function (parsed) {
+    renderSyncStatus();
+    unsubscribeStorage = localAdapter.subscribe(function (parsed) {
       if (applyLoadedState(parsed)) {
         applyTab(state.activeTab);
         render();
       }
     });
+    setupCloudSync();
+    if (syncEnabled) {
+      refreshFromRemote(false).then(function () {
+        if (!initialSyncDone && cloudAdapter) {
+          // Remote row does not exist yet: publish local state so other
+          // devices can fetch it (empty local state is never sent when
+          // a remote row appeared in the meantime).
+          if (state.items.length || state.history.length) {
+            pendingRemoteSave = true;
+            flushRemoteSave();
+          }
+        }
+      });
+    }
   });
 })();
 </script>
