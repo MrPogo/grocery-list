@@ -295,13 +295,6 @@
       </datalist>
 
       <div class="card" style="display:flex;flex-direction:column;gap:12px;">
-        <div class="toolbar">
-          <button type="button" id="exportBtn">Export JSON</button>
-          <button type="button" id="importBtn">Import JSON</button>
-          <button type="button" id="copyBtn">Copy JSON</button>
-          <input type="file" id="importFile" accept="application/json,.json" class="sr-only">
-        </div>
-        <p class="hint">Export downloads the active list and history as JSON. Import restores from a previously exported file.</p>
         <div class="actions-row">
           <button type="button" id="archiveBtn" class="btn-primary" disabled>Close &amp; Archive List</button>
           <button type="button" id="abandonBtn" class="btn-danger" disabled>Abandon List</button>
@@ -376,7 +369,6 @@
   var abandonArchiveBtn = document.getElementById("abandonArchiveBtn");
   var abandonCarryBtn = document.getElementById("abandonCarryBtn");
   var abandonCancelBtn = document.getElementById("abandonCancelBtn");
-  var importFile = document.getElementById("importFile");
   var toastContainer = document.getElementById("toastContainer");
 
   function uid() {
@@ -795,70 +787,6 @@
       save();
       render();
       toast("Archived list deleted");
-    }
-  });
-
-  // Export / Import / Copy
-  document.getElementById("exportBtn").addEventListener("click", function () {
-    var payload = { version: 1, exportedAt: new Date().toISOString(), items: state.items, history: state.history };
-    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = "grocery-list-export.json";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    toast("Exported");
-  });
-
-  document.getElementById("importBtn").addEventListener("click", function () {
-    importFile.click();
-  });
-
-  importFile.addEventListener("change", function () {
-    var file = importFile.files && importFile.files[0];
-    importFile.value = "";
-    if (!file) return;
-    var reader = new FileReader();
-    reader.onload = function () {
-      try {
-        var parsed = JSON.parse(String(reader.result));
-        if (Array.isArray(parsed)) {
-          state.items = parsed.map(normalizeItem).filter(Boolean);
-          state.history = [];
-        } else if (parsed && typeof parsed === "object") {
-          if (!Array.isArray(parsed.items) && !Array.isArray(parsed.history)) {
-            throw new Error("Unrecognized JSON format.");
-          }
-          state.items = Array.isArray(parsed.items) ? parsed.items.map(normalizeItem).filter(Boolean) : [];
-          state.history = normalizeHistory(parsed.history);
-        } else {
-          throw new Error("Unrecognized JSON format.");
-        }
-        editingId = null;
-        expandedHistoryId = null;
-        save();
-        render();
-        toast("Imported successfully");
-      } catch (err) {
-        toast("Import failed: invalid JSON file.", true);
-      }
-    };
-    reader.readAsText(file);
-  });
-
-  document.getElementById("copyBtn").addEventListener("click", function () {
-    var text = JSON.stringify(state.items, null, 2);
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () {
-        toast("Copied active list JSON");
-      }, function () {
-        toast("Copy failed — use Export instead.", true);
-      });
-    } else {
-      toast("Copy is not available in this browser — use Export instead.", true);
     }
   });
 
