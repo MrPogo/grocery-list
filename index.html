@@ -342,9 +342,22 @@
 (function () {
   "use strict";
 
-  var STORAGE_KEY = "groceryList.v1";
+  // Persistence: single-device localStorage by default. The SYNC_CONFIG slot
+  // below is reserved for a future shared backend (e.g. Supabase or a REST
+  // API keyed by roomId). It is intentionally disabled and does not affect
+  // offline behaviour; see SharedBackendAdapter.
+  var STORAGE_KEY = "grocery_list_state_v1";
+  var LEGACY_STORAGE_KEY = "groceryList.v1";
+  var SCHEMA_VERSION = 1;
+  var SYNC_CONFIG = {
+    enabled: false,
+    backend: "rest", // "rest" | "supabase"
+    roomId: null,
+    url: null,
+    apiKey: null
+  };
 
-  var state = { items: [], history: [] };
+  var state = { version: SCHEMA_VERSION, items: [], history: [], activeTab: "active" };
   var editingId = null;
   var expandedHistoryId = null;
 
@@ -401,10 +414,71 @@
     return JSON.parse(JSON.stringify(obj));
   }
 
-  function save() {
+  // Storage adapter interface: load() -> parsed value or null,
+  // save(state) -> boolean, subscribe(onChange) -> unsubscribe function.
+  // onChange receives the parsed value written by another tab/document.
+  function LocalStorageAdapter(key, legacyKey) {
+    this.key = key;
+    this.legacyKey = legacyKey;
+  }
+  LocalStorageAdapter.prototype.load = function () {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (e) {
+      var raw = localStorage.getItem(this.key);
+      if (raw !== null) return JSON.parse(raw);
+      if (this.legacyKey) {
+        var legacy = localStorage.getItem(this.legacyKey);
+        if (legacy !== null) return JSON.parse(legacy);
+      }
+    } catch (e) { /* corrupted / unavailable storage: fall back to defaults */ }
+    return null;
+  };
+  LocalStorageAdapter.prototype.save = function (value) {
+    try {
+      localStorage.setItem(this.key, JSON.stringify(value));
+      return true;
+    } catch (e) { /* quota exceeded or storage unavailable */ }
+    return false;
+  };
+  LocalStorageAdapter.prototype.subscribe = function (onChange) {
+    var self = this;
+    function handler(event) {
+      if (event.key !== self.key || event.newValue === null) return;
+      try { onChange(JSON.parse(event.newValue)); } catch (e) { /* ignore corrupt payloads */ }
+    }
+    window.addEventListener("storage", handler, false);
+    return function () { window.removeEventListener("storage", handler, false); };
+  };
+
+  // Stub for a future shared backend (Supabase / REST keyed by roomId).
+  // Not wired in: load() returns null and save() is a no-op, so offline
+  // behaviour is unchanged until a real backend is implemented.
+  function SharedBackendAdapter(config) { this.config = config; }
+  SharedBackendAdapter.prototype.load = function () { return null; };
+  SharedBackendAdapter.prototype.save = function () { return false; };
+  SharedBackendAdapter.prototype.subscribe = function () { return function () {}; };
+
+  function getStorageAdapter() {
+    if (SYNC_CONFIG.enabled && SYNC_CONFIG.roomId && SYNC_CONFIG.url) {
+      // SharedBackendAdapter is still a stub; fall back to local storage
+      // rather than losing data until a real backend is implemented.
+      console.warn("Shared backend is not implemented yet; using localStorage.");
+    }
+    return new LocalStorageAdapter(STORAGE_KEY, LEGACY_STORAGE_KEY);
+  }
+
+  var storage = getStorageAdapter();
+
+  function stateSnapshot() {
+    return {
+      version: SCHEMA_VERSION,
+      items: state.items,
+      history: state.history,
+      activeTab: state.activeTab === "history" ? "history" : "active"
+    };
+  }
+
+  function save() {
+    if (!storage.save(stateSnapshot())) {
       toast("Nepavyko išsaugoti į vietinę saugyklą.", true);
     }
   }
@@ -439,20 +513,38 @@
     });
   }
 
+  // Hydrate state from a parsed payload. Accepts the current object format
+  // ({ version, items, history, activeTab }) and the legacy bare-array format.
+  // Returns false for unusable payloads so the caller can fall back to defaults.
+  function applyLoadedState(parsed) {
+    if (Array.isArray(parsed)) {
+      state.items = parsed.map(normalizeItem).filter(Boolean);
+      state.history = [];
+      state.activeTab = "active";
+    } else if (parsed && typeof parsed === "object") {
+      state.items = Array.isArray(parsed.items) ? parsed.items.map(normalizeItem).filter(Boolean) : [];
+      state.history = normalizeHistory(parsed.history);
+      state.activeTab = parsed.activeTab === "history" ? "history" : "active";
+    } else {
+      return false;
+    }
+    state.version = SCHEMA_VERSION;
+    return true;
+  }
+
+  // Hydrate state via the storage adapter. Corrupt or unavailable data
+  // falls back to defaults without breaking rendering.
   function load() {
     try {
-      var raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      var parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        state.items = parsed.map(normalizeItem).filter(Boolean);
+      if (!applyLoadedState(storage.load())) {
+        state.items = [];
         state.history = [];
-      } else if (parsed && typeof parsed === "object") {
-        state.items = Array.isArray(parsed.items) ? parsed.items.map(normalizeItem).filter(Boolean) : [];
-        state.history = normalizeHistory(parsed.history);
+        state.activeTab = "active";
       }
     } catch (e) {
-      state = { items: [], history: [] };
+      state.items = [];
+      state.history = [];
+      state.activeTab = "active";
     }
   }
 
@@ -705,15 +797,26 @@
   });
 
   // Tabs
+  function applyTab(name) {
+    var tab = name === "history" ? "history" : "active";
+    document.querySelectorAll(".tab-btn").forEach(function (b) {
+      var selected = b.dataset.tab === tab;
+      b.classList.toggle("active", selected);
+      b.setAttribute("aria-selected", selected ? "true" : "false");
+    });
+    document.getElementById("activeView").hidden = tab !== "active";
+    document.getElementById("historyView").hidden = tab !== "history";
+    return tab;
+  }
+
+  function setActiveTab(name, persist) {
+    state.activeTab = applyTab(name);
+    if (persist !== false) save();
+  }
+
   document.querySelectorAll(".tab-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      var tab = btn.dataset.tab;
-      document.querySelectorAll(".tab-btn").forEach(function (b) {
-        b.classList.toggle("active", b === btn);
-        b.setAttribute("aria-selected", b === btn ? "true" : "false");
-      });
-      document.getElementById("activeView").hidden = tab !== "active";
-      document.getElementById("historyView").hidden = tab !== "history";
+      setActiveTab(btn.dataset.tab);
     });
   });
 
@@ -783,14 +886,14 @@
       save();
       render();
       toast("Sąrašas atkurtas į aktyvų sąrašą");
-      document.querySelector('[data-tab="active"]').click();
+      setActiveTab("active");
     } else if (btn.dataset.historyAction === "duplicate") {
       var copies = state.history[idx].items.map(freshCopy);
       state.items = state.items.concat(copies);
       save();
       render();
       toast("Kopijuota " + copies.length + " prekių (-ės) į aktyvų sąrašą");
-      document.querySelector('[data-tab="active"]').click();
+      setActiveTab("active");
     } else if (btn.dataset.historyAction === "delete") {
       state.history.splice(idx, 1);
       if (expandedHistoryId === id) expandedHistoryId = null;
@@ -800,8 +903,20 @@
     }
   });
 
-  load();
-  render();
+  // Initialise on DOMContentLoaded: hydrate state, restore the saved tab,
+  // then re-render items, progress, and history. Cross-tab updates (via the
+  // adapter's storage-event subscription) re-hydrate and re-render as well.
+  document.addEventListener("DOMContentLoaded", function () {
+    load();
+    applyTab(state.activeTab);
+    render();
+    storage.subscribe(function (parsed) {
+      if (applyLoadedState(parsed)) {
+        applyTab(state.activeTab);
+        render();
+      }
+    });
+  });
 })();
 </script>
 </body>
