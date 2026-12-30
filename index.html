@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grocery List</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface-2: #0b1120;
+    --border: #334155;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --success: #10b981;
+    --danger: #f43f5e;
+    --radius: 12px;
+  }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    line-height: 1.5;
+  }
+  .app {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  }
+  /* Sticky header */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--bg);
+    padding: 12px 0 8px;
+  }
+  .title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  h1 { font-size: 1.5rem; margin: 0; }
+  .subtitle { color: var(--muted); font-size: 0.875rem; margin: 4px 0 0; }
+  .tabs { display: flex; gap: 8px; margin-top: 12px; }
+  .tab-btn {
+    flex: 1;
+    min-height: 44px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .tab-btn:hover { color: var(--text); border-color: var(--accent); }
+  .tab-btn.active { background: var(--accent); border-color: var(--accent); color: #082f49; }
+  .progress-wrap { margin-top: 12px; }
+  .progress-text { display: flex; justify-content: space-between; font-size: 0.875rem; color: var(--muted); margin-bottom: 6px; }
+  .progress-text strong { color: var(--text); }
+  .progress-track { height: 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+  .progress-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.2s ease; }
+  .progress-fill.complete { background: var(--success); }
+  /* Forms & inputs */
+  form { display: flex; flex-direction: column; gap: 12px; }
+  h2 { margin: 0; font-size: 1rem; }
+  .form-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 560px) {
+    .form-grid { grid-template-columns: 1fr 1fr; }
+    .field-name { grid-column: 1 / -1; }
+  }
+  label { display: flex; flex-direction: column; gap: 6px; font-size: 0.875rem; color: var(--muted); font-weight: 600; }
+  input, select, textarea {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: var(--text);
+    font: inherit;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  textarea { min-height: 84px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2); }
+  button {
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-1px); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #082f49; }
+  .btn-primary:hover:not(:disabled) { background: #7dd3fc; }
+  .btn-success { background: var(--success); border-color: var(--success); color: #052e22; }
+  .btn-danger { background: transparent; border-color: var(--danger); color: #fda4af; }
+  .btn-danger:hover:not(:disabled) { background: var(--danger); color: #fff; border-color: var(--danger); }
+  .btn-ghost { background: transparent; }
+  /* Toolbar / workflow */
+  .toolbar, .actions-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .toolbar button { flex: 1 1 140px; }
+  .actions-row { margin-top: 4px; }
+  .actions-row .btn-primary, .actions-row .btn-danger { flex: 1 1 200px; }
+  .btn-primary.ready {
+    background: var(--success);
+    border-color: var(--success);
+    color: #052e22;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35), 0 4px 16px rgba(16, 185, 129, 0.35);
+  }
+  .hint { color: var(--muted); font-size: 0.875rem; margin: 0; }
+  /* Items */
+  #itemsList, #historyList { display: flex; flex-direction: column; gap: 12px; }
+  .item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+    transition: opacity 0.2s ease, border-color 0.2s ease;
+  }
+  .item:hover { border-color: var(--accent); }
+  .item.done { opacity: 0.6; }
+  .check-wrap { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
+  .check-wrap input[type="checkbox"] {
+    width: 28px; height: 28px; min-height: 28px;
+    accent-color: var(--accent);
+    cursor: pointer;
+    padding: 0;
+  }
+  .item-body { flex: 1 1 auto; min-width: 0; }
+  .item-name { font-weight: 600; word-break: break-word; }
+  .item.done .item-name { text-decoration: line-through; color: var(--muted); }
+  .item-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; font-size: 0.875rem; color: var(--muted); }
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--muted);
+  }
+  .item-actions { display: flex; gap: 8px; flex: 0 0 auto; }
+  .icon-btn { min-height: 44px; min-width: 44px; padding: 10px 12px; }
+  .icon-btn.danger:hover:not(:disabled) { border-color: var(--danger); color: #fda4af; }
+  /* Inline edit */
+  .edit-form { flex: 1 1 auto; display: grid; grid-template-columns: 1fr; gap: 8px; }
+  @media (min-width: 560px) {
+    .edit-form { grid-template-columns: 1fr 90px 90px 1fr 130px auto; align-items: end; }
+  }
+  .edit-form label { font-size: 0.75rem; }
+  .edit-actions { display: flex; gap: 8px; }
+  /* Empty state */
+  .empty {
+    text-align: center;
+    padding: 32px 16px;
+    border: 1px dashed var(--border);
+    border-radius: 12px;
+    color: var(--muted);
+    background: var(--surface);
+  }
+  .empty strong { color: var(--text); display: block; margin-bottom: 6px; font-size: 1rem; }
+  /* History */
+  .history-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); }
+  .history-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; color: #fff; }
+  .badge.completed { background: var(--success); color: #052e22; }
+  .badge.abandoned { background: var(--danger); }
+  .history-meta { color: var(--muted); font-size: 0.875rem; }
+  .history-reason { margin: 8px 0 0; color: #fda4af; font-size: 0.9rem; }
+  .history-items { margin: 12px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .history-items li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; }
+  .history-items .bought { color: var(--muted); }
+  .history-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+  .history-actions button { flex: 1 1 140px; }
+  /* Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(2, 6, 23, 0.75);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .modal-backdrop[hidden] { display: none; }
+  .modal {
+    width: 100%; max-width: 520px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .modal h2 { font-size: 1.15rem; }
+  .modal-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .modal-actions button { flex: 1 1 160px; }
+  /* Toast */
+  #toastContainer {
+    position: fixed; right: 16px; bottom: 16px; z-index: 100;
+    display: flex; flex-direction: column; gap: 8px; max-width: min(340px, calc(100vw - 32px));
+  }
+  .toast {
+    background: var(--surface); border: 1px solid var(--accent);
+    color: var(--text); border-radius: 12px; padding: 12px 16px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    animation: toast-in 0.2s ease;
+  }
+  .toast.error { border-color: var(--danger); }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="title-row">
+      <div>
+        <h1>🛒 Grocery List</h1>
+        <p class="subtitle">Shared by 2 people · saved on this device</p>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="Views">
+      <button type="button" class="tab-btn active" data-tab="active" aria-selected="true">Active List</button>
+      <button type="button" class="tab-btn" data-tab="history" aria-selected="false">History</button>
+    </nav>
+    <div class="progress-wrap" aria-live="polite">
+      <div class="progress-text"><span id="progressLabel">0 / 0 items bought</span><span id="progressPct">0%</span></div>
+      <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ACTIVE VIEW -->
+    <section id="activeView">
+      <form id="addForm" class="card" autocomplete="off">
+        <h2>Add item</h2>
+        <div class="form-grid">
+          <label class="field-name">Item name *
+            <input type="text" id="nameInput" placeholder="e.g. Apples" required>
+          </label>
+          <label>Quantity
+            <input type="text" id="qtyInput" placeholder="e.g. 2" inputmode="decimal">
+          </label>
+          <label>Unit
+            <input type="text" id="unitInput" placeholder="e.g. kg, pcs, pack">
+          </label>
+          <label>Category / aisle
+            <input type="text" id="categoryInput" placeholder="e.g. Produce" list="categories">
+          </label>
+          <label>Added by
+            <select id="addedByInput">
+              <option value="Person 1">Person 1</option>
+              <option value="Person 2">Person 2</option>
+            </select>
+          </label>
+        </div>
+        <button type="submit" class="btn-primary">+ Add Item</button>
+      </form>
+      <datalist id="categories">
+        <option value="Produce"></option>
+        <option value="Dairy"></option>
+        <option value="Bakery"></option>
+        <option value="Meat"></option>
+        <option value="Pantry"></option>
+        <option value="Frozen"></option>
+        <option value="Drinks"></option>
+        <option value="Household"></option>
+        <option value="Other"></option>
+      </datalist>
+
+      <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="toolbar">
+          <button type="button" id="exportBtn">Export JSON</button>
+          <button type="button" id="importBtn">Import JSON</button>
+          <button type="button" id="copyBtn">Copy JSON</button>
+          <input type="file" id="importFile" accept="application/json,.json" class="sr-only">
+        </div>
+        <p class="hint">Export downloads the active list and history as JSON. Import restores from a previously exported file.</p>
+        <div class="actions-row">
+          <button type="button" id="archiveBtn" class="btn-primary" disabled>Close &amp; Archive List</button>
+          <button type="button" id="abandonBtn" class="btn-danger" disabled>Abandon List</button>
+        </div>
+        <p class="hint" id="archiveHint">Add at least one item to archive or abandon this list.</p>
+      </div>
+
+      <div id="itemsList" style="margin-top:12px;"></div>
+      <div id="emptyActive" class="empty" style="margin-top:12px;">
+        <strong>Your list is empty</strong>
+        Add your first grocery item above to get started.
+      </div>
+    </section>
+
+    <!-- HISTORY VIEW -->
+    <section id="historyView" hidden>
+      <div id="historyList" style="display:flex;flex-direction:column;gap:12px;"></div>
+      <div id="emptyHistory" class="empty">
+        <strong>No history yet</strong>
+        Archived lists will appear here after you close or abandon a list.
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ABANDON MODAL -->
+<div id="abandonModal" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="abandonTitle">
+    <h2 id="abandonTitle">Abandon this list?</h2>
+    <p class="hint" style="margin:0;">Optionally note why the trip could not be completed. You can archive the whole list, or carry the unchecked items into a new active list.</p>
+    <label for="reasonInput">Reason (optional)
+      <textarea id="reasonInput" placeholder="e.g. Store closed, Out of stock"></textarea>
+    </label>
+    <div class="modal-actions">
+      <button type="button" id="abandonArchiveBtn" class="btn-danger">Archive as Abandoned</button>
+      <button type="button" id="abandonCarryBtn" class="btn-primary">Carry Unchecked &amp; Archive</button>
+      <button type="button" id="abandonCancelBtn" class="btn-ghost">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div id="toastContainer" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var STORAGE_KEY = "groceryList.v1";
+
+  var state = { items: [], history: [] };
+  var editingId = null;
+  var expandedHistoryId = null;
+
+  var addForm = document.getElementById("addForm");
+  var nameInput = document.getElementById("nameInput");
+  var qtyInput = document.getElementById("qtyInput");
+  var unitInput = document.getElementById("unitInput");
+  var categoryInput = document.getElementById("categoryInput");
+  var addedByInput = document.getElementById("addedByInput");
+  var itemsList = document.getElementById("itemsList");
+  var emptyActive = document.getElementById("emptyActive");
+  var historyList = document.getElementById("historyList");
+  var emptyHistory = document.getElementById("emptyHistory");
+  var progressLabel = document.getElementById("progressLabel");
+  var progressPct = document.getElementById("progressPct");
+  var progressFill = document.getElementById("progressFill");
+  var archiveBtn = document.getElementById("archiveBtn");
+  var abandonBtn = document.getElementById("abandonBtn");
+  var archiveHint = document.getElementById("archiveHint");
+  var abandonModal = document.getElementById("abandonModal");
+  var reasonInput = document.getElementById("reasonInput");
+  var abandonArchiveBtn = document.getElementById("abandonArchiveBtn");
+  var abandonCarryBtn = document.getElementById("abandonCarryBtn");
+  var abandonCancelBtn = document.getElementById("abandonCancelBtn");
+  var importFile = document.getElementById("importFile");
+  var toastContainer = document.getElementById("toastContainer");
+
+  function uid() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    return "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  }
+
+  function esc(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function clone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      toast("Could not save to local storage.", true);
+    }
+  }
+
+  function normalizeItem(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    var name = String(raw.name || "").trim();
+    if (!name) return null;
+    return {
+      id: typeof raw.id === "string" && raw.id ? raw.id : uid(),
+      name: name,
+      quantity: String(raw.quantity || "").trim(),
+      unit: String(raw.unit || "").trim(),
+      category: String(raw.category || "").trim(),
+      addedBy: raw.addedBy === "Person 2" ? "Person 2" : (raw.addedBy ? String(raw.addedBy) : "Person 1"),
+      done: Boolean(raw.done)
+    };
+  }
+
+  function normalizeHistory(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(function (entry) {
+      return entry && typeof entry === "object" && Array.isArray(entry.items);
+    }).map(function (entry) {
+      return {
+        id: typeof entry.id === "string" && entry.id ? entry.id : uid(),
+        status: entry.status === "Abandoned" ? "Abandoned" : "Completed",
+        reason: String(entry.reason || "").trim(),
+        createdAt: typeof entry.createdAt === "number" ? entry.createdAt : Date.now(),
+        items: entry.items.map(normalizeItem).filter(Boolean)
+      };
+    });
+  }
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      var parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        state.items = parsed.map(normalizeItem).filter(Boolean);
+        state.history = [];
+      } else if (parsed && typeof parsed === "object") {
+        state.items = Array.isArray(parsed.items) ? parsed.items.map(normalizeItem).filter(Boolean) : [];
+        state.history = normalizeHistory(parsed.history);
+      }
+    } catch (e) {
+      state = { items: [], history: [] };
+    }
+  }
+
+  function toast(message, isError) {
+    var el = document.createElement("div");
+    el.className = "toast" + (isError ? " error" : "");
+    el.textContent = message;
+    toastContainer.appendChild(el);
+    setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 3000);
+  }
+
+  function findItem(id) {
+    for (var i = 0; i < state.items.length; i++) {
+      if (state.items[i].id === id) return state.items[i];
+    }
+    return null;
+  }
+
+  function metaHtml(item) {
+    var parts = [];
+    if (item.quantity || item.unit) {
+      parts.push('<span class="tag">' + esc([item.quantity, item.unit].filter(Boolean).join(" ")) + "</span>");
+    }
+    if (item.category) parts.push('<span class="tag">' + esc(item.category) + "</span>");
+    if (item.addedBy) parts.push('<span class="tag">Added by ' + esc(item.addedBy) + "</span>");
+    return parts.length ? '<div class="item-meta">' + parts.join("") + "</div>" : "";
+  }
+
+  function renderItems() {
+    itemsList.innerHTML = "";
+    emptyActive.style.display = state.items.length ? "none" : "";
+    if (!state.items.length) return;
+
+    state.items.forEach(function (item) {
+      var row = document.createElement("div");
+      row.className = "item" + (item.done ? " done" : "");
+
+      if (editingId === item.id) {
+        var form = document.createElement("form");
+        form.className = "edit-form";
+        form.dataset.editId = item.id;
+        form.innerHTML =
+          '<label>Name<input name="name" type="text" required value="' + esc(item.name) + '"></label>' +
+          '<label>Quantity<input name="quantity" type="text" inputmode="decimal" value="' + esc(item.quantity) + '"></label>' +
+          '<label>Unit<input name="unit" type="text" value="' + esc(item.unit) + '"></label>' +
+          '<label>Category<input name="category" type="text" list="categories" value="' + esc(item.category) + '"></label>' +
+          '<label>Added by<select name="addedBy"><option value="Person 1"' + (item.addedBy === "Person 1" ? " selected" : "") + '>Person 1</option><option value="Person 2"' + (item.addedBy === "Person 2" ? " selected" : "") + ">Person 2</option></select></label>" +
+          '<span class="edit-actions"><button type="submit" class="btn-primary icon-btn">Save</button><button type="button" class="btn-ghost icon-btn" data-action="cancel-edit">Cancel</button></span>';
+        row.appendChild(form);
+      } else {
+        row.innerHTML =
+          '<span class="check-wrap"><input type="checkbox" data-action="toggle" data-id="' + esc(item.id) + '"' + (item.done ? " checked" : "") + ' aria-label="Mark ' + esc(item.name) + ' as bought"></span>' +
+          '<div class="item-body"><div class="item-name">' + esc(item.name) + "</div>" + metaHtml(item) + "</div>" +
+          '<span class="item-actions"><button type="button" class="icon-btn btn-ghost" data-action="edit" data-id="' + esc(item.id) + '" aria-label="Edit ' + esc(item.name) + '">Edit</button>' +
+          '<button type="button" class="icon-btn btn-ghost danger" data-action="delete" data-id="' + esc(item.id) + '" aria-label="Delete ' + esc(item.name) + '">Delete</button></span>';
+      }
+      itemsList.appendChild(row);
+    });
+  }
+
+  function renderHistory() {
+    historyList.innerHTML = "";
+    emptyHistory.style.display = state.history.length ? "none" : "";
+    if (!state.history.length) return;
+
+    var sorted = state.history.slice().sort(function (a, b) { return b.createdAt - a.createdAt; });
+
+    sorted.forEach(function (entry) {
+      var bought = entry.items.filter(function (i) { return i.done; }).length;
+      var expanded = expandedHistoryId === entry.id;
+      var card = document.createElement("article");
+      card.className = "history-card";
+
+      var head = document.createElement("div");
+      head.className = "history-head";
+      head.innerHTML =
+        '<span class="badge ' + (entry.status === "Completed" ? "completed" : "abandoned") + '">' + esc(entry.status) + "</span>" +
+        '<span class="history-meta">' + esc(new Date(entry.createdAt).toLocaleString()) + "</span>" +
+        '<span class="history-meta">' + bought + "/" + entry.items.length + " bought</span>" +
+        '<span style="flex:1"></span>' +
+        '<button type="button" class="icon-btn btn-ghost" data-history-action="toggle" data-id="' + esc(entry.id) + '" aria-expanded="' + expanded + '">' + (expanded ? "Hide" : "Expand") + "</button>";
+      card.appendChild(head);
+
+      if (entry.reason) {
+        var reason = document.createElement("p");
+        reason.className = "history-reason";
+        reason.textContent = "Reason: " + entry.reason;
+        card.appendChild(reason);
+      }
+
+      if (expanded) {
+        var ul = document.createElement("ul");
+        ul.className = "history-items";
+        entry.items.forEach(function (item) {
+          var li = document.createElement("li");
+          var details = [item.quantity, item.unit].filter(Boolean).join(" ");
+          if (item.category) details += (details ? " · " : "") + item.category;
+          if (item.addedBy) details += (details ? " · " : "") + "Added by " + item.addedBy;
+          li.innerHTML = "<span>" + esc(item.name) + (details ? ' <span class="bought">(' + esc(details) + ")</span>" : "") + "</span>" +
+            '<span class="bought">' + (item.done ? "✓ Bought" : "○ Not bought") + "</span>";
+          ul.appendChild(li);
+        });
+        card.appendChild(ul);
+
+        var actions = document.createElement("div");
+        actions.className = "history-actions";
+        actions.innerHTML =
+          '<button type="button" class="btn-primary" data-history-action="restore" data-id="' + esc(entry.id) + '">Restore as Active List</button>' +
+          '<button type="button" class="btn-ghost" data-history-action="duplicate" data-id="' + esc(entry.id) + '">Duplicate into Active List</button>' +
+          '<button type="button" class="btn-danger" data-history-action="delete" data-id="' + esc(entry.id) + '">Delete</button>';
+        card.appendChild(actions);
+      }
+
+      historyList.appendChild(card);
+    });
+  }
+
+  function renderProgress() {
+    var total = state.items.length;
+    var bought = state.items.filter(function (i) { return i.done; }).length;
+    var pct = total ? Math.round((bought / total) * 100) : 0;
+    progressLabel.textContent = bought + " / " + total + " items bought";
+    progressPct.textContent = pct + "%";
+    progressFill.style.width = pct + "%";
+    progressFill.classList.toggle("complete", total > 0 && bought === total);
+
+    var hasItems = total > 0;
+    var allDone = hasItems && bought === total;
+    archiveBtn.disabled = !hasItems;
+    abandonBtn.disabled = !hasItems;
+    archiveBtn.classList.toggle("ready", allDone);
+    archiveBtn.textContent = allDone ? "✓ Close & Archive List (100% Done)" : "Close & Archive List";
+    archiveHint.textContent = !hasItems
+      ? "Add at least one item to archive or abandon this list."
+      : allDone
+        ? "All items are bought — ready to close & archive!"
+        : bought + " of " + total + " items bought. You can still archive now, or abandon the trip.";
+  }
+
+  function render() {
+    renderItems();
+    renderHistory();
+    renderProgress();
+  }
+
+  function freshCopy(item) {
+    var copy = clone(item);
+    copy.id = uid();
+    copy.done = false;
+    return copy;
+  }
+
+  function archiveCurrent(status, reason) {
+    if (!state.items.length) return;
+    state.history.unshift({
+      id: uid(),
+      status: status,
+      reason: reason || "",
+      createdAt: Date.now(),
+      items: clone(state.items)
+    });
+    state.items = [];
+    editingId = null;
+    save();
+    render();
+  }
+
+  // Add item
+  addForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var name = nameInput.value.trim();
+    if (!name) {
+      toast("Please enter an item name.", true);
+      nameInput.focus();
+      return;
+    }
+    state.items.push({
+      id: uid(),
+      name: name,
+      quantity: qtyInput.value.trim(),
+      unit: unitInput.value.trim(),
+      category: categoryInput.value.trim(),
+      addedBy: addedByInput.value || "Person 1",
+      done: false
+    });
+    addForm.reset();
+    addedByInput.value = "Person 1";
+    nameInput.focus();
+    save();
+    render();
+    toast("Item added: " + name);
+  });
+
+  // Items: toggle / edit / delete / save edit
+  itemsList.addEventListener("change", function (e) {
+    var target = e.target;
+    if (target.dataset && target.dataset.action === "toggle") {
+      var item = findItem(target.dataset.id);
+      if (!item) return;
+      item.done = target.checked;
+      save();
+      render();
+    }
+  });
+
+  itemsList.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-action]");
+    if (!btn) return;
+    var id = btn.dataset.id;
+    if (btn.dataset.action === "edit") {
+      editingId = id;
+      render();
+      var first = itemsList.querySelector(".edit-form input[name='name']");
+      if (first) first.focus();
+    } else if (btn.dataset.action === "delete") {
+      var item = findItem(id);
+      state.items = state.items.filter(function (i) { return i.id !== id; });
+      if (editingId === id) editingId = null;
+      save();
+      render();
+      toast("Deleted" + (item ? ": " + item.name : ""));
+    } else if (btn.dataset.action === "cancel-edit") {
+      editingId = null;
+      render();
+    }
+  });
+
+  itemsList.addEventListener("submit", function (e) {
+    var form = e.target.closest(".edit-form");
+    if (!form) return;
+    e.preventDefault();
+    var item = findItem(form.dataset.editId);
+    if (!item) return;
+    var name = form.elements.name.value.trim();
+    if (!name) {
+      toast("Item name cannot be empty.", true);
+      return;
+    }
+    item.name = name;
+    item.quantity = form.elements.quantity.value.trim();
+    item.unit = form.elements.unit.value.trim();
+    item.category = form.elements.category.value.trim();
+    item.addedBy = form.elements.addedBy.value;
+    editingId = null;
+    save();
+    render();
+    toast("Item updated: " + name);
+  });
+
+  // Tabs
+  document.querySelectorAll(".tab-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var tab = btn.dataset.tab;
+      document.querySelectorAll(".tab-btn").forEach(function (b) {
+        b.classList.toggle("active", b === btn);
+        b.setAttribute("aria-selected", b === btn ? "true" : "false");
+      });
+      document.getElementById("activeView").hidden = tab !== "active";
+      document.getElementById("historyView").hidden = tab !== "history";
+    });
+  });
+
+  // Archive
+  archiveBtn.addEventListener("click", function () {
+    archiveCurrent("Completed", "");
+    toast("List archived");
+  });
+
+  // Abandon modal
+  function openAbandon() {
+    if (!state.items.length) return;
+    reasonInput.value = "";
+    abandonCarryBtn.disabled = !state.items.some(function (i) { return !i.done; });
+    abandonModal.hidden = false;
+    reasonInput.focus();
+  }
+  function closeAbandon() {
+    abandonModal.hidden = true;
+  }
+  abandonBtn.addEventListener("click", openAbandon);
+  abandonCancelBtn.addEventListener("click", closeAbandon);
+  abandonModal.addEventListener("click", function (e) {
+    if (e.target === abandonModal) closeAbandon();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !abandonModal.hidden) closeAbandon();
+  });
+  abandonArchiveBtn.addEventListener("click", function () {
+    var reason = reasonInput.value.trim();
+    closeAbandon();
+    archiveCurrent("Abandoned", reason);
+    toast("List archived as Abandoned");
+  });
+  abandonCarryBtn.addEventListener("click", function () {
+    var reason = reasonInput.value.trim();
+    var unchecked = state.items.filter(function (i) { return !i.done; }).map(freshCopy);
+    if (!unchecked.length) {
+      toast("No unchecked items to carry over.", true);
+      return;
+    }
+    closeAbandon();
+    archiveCurrent("Abandoned", reason);
+    state.items = unchecked;
+    save();
+    render();
+    toast("Unchecked items carried over (" + unchecked.length + ")");
+  });
+
+  // History actions
+  historyList.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-history-action]");
+    if (!btn) return;
+    var id = btn.dataset.id;
+    var idx = -1;
+    for (var i = 0; i < state.history.length; i++) {
+      if (state.history[i].id === id) idx = i;
+    }
+    if (idx < 0) return;
+
+    if (btn.dataset.historyAction === "toggle") {
+      expandedHistoryId = expandedHistoryId === id ? null : id;
+      renderHistory();
+    } else if (btn.dataset.historyAction === "restore") {
+      state.items = state.history[idx].items.map(freshCopy);
+      editingId = null;
+      save();
+      render();
+      toast("List restored to active list");
+      document.querySelector('[data-tab="active"]').click();
+    } else if (btn.dataset.historyAction === "duplicate") {
+      var copies = state.history[idx].items.map(freshCopy);
+      state.items = state.items.concat(copies);
+      save();
+      render();
+      toast("Duplicated " + copies.length + " item(s) into active list");
+      document.querySelector('[data-tab="active"]').click();
+    } else if (btn.dataset.historyAction === "delete") {
+      state.history.splice(idx, 1);
+      if (expandedHistoryId === id) expandedHistoryId = null;
+      save();
+      render();
+      toast("Archived list deleted");
+    }
+  });
+
+  // Export / Import / Copy
+  document.getElementById("exportBtn").addEventListener("click", function () {
+    var payload = { version: 1, exportedAt: new Date().toISOString(), items: state.items, history: state.history };
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "grocery-list-export.json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast("Exported");
+  });
+
+  document.getElementById("importBtn").addEventListener("click", function () {
+    importFile.click();
+  });
+
+  importFile.addEventListener("change", function () {
+    var file = importFile.files && importFile.files[0];
+    importFile.value = "";
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var parsed = JSON.parse(String(reader.result));
+        if (Array.isArray(parsed)) {
+          state.items = parsed.map(normalizeItem).filter(Boolean);
+          state.history = [];
+        } else if (parsed && typeof parsed === "object") {
+          if (!Array.isArray(parsed.items) && !Array.isArray(parsed.history)) {
+            throw new Error("Unrecognized JSON format.");
+          }
+          state.items = Array.isArray(parsed.items) ? parsed.items.map(normalizeItem).filter(Boolean) : [];
+          state.history = normalizeHistory(parsed.history);
+        } else {
+          throw new Error("Unrecognized JSON format.");
+        }
+        editingId = null;
+        expandedHistoryId = null;
+        save();
+        render();
+        toast("Imported successfully");
+      } catch (err) {
+        toast("Import failed: invalid JSON file.", true);
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  document.getElementById("copyBtn").addEventListener("click", function () {
+    var text = JSON.stringify(state.items, null, 2);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        toast("Copied active list JSON");
+      }, function () {
+        toast("Copy failed — use Export instead.", true);
+      });
+    } else {
+      toast("Copy is not available in this browser — use Export instead.", true);
+    }
+  });
+
+  load();
+  render();
+})();
+</script>
+</body>
+</html>
