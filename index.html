@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="lt">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Grocery List</title>
+<title>Pirkinių sąrašas</title>
 <style>
   * { box-sizing: border-box; }
   :root {
@@ -241,16 +241,16 @@
   <header>
     <div class="title-row">
       <div>
-        <h1>🛒 Grocery List</h1>
-        <p class="subtitle">Shared by 2 people · saved on this device</p>
+        <h1>🛒 Pirkinių sąrašas</h1>
+          <p class="subtitle">Bendrinamas 2 žmonių · išsaugota šiame įrenginyje</p>
       </div>
     </div>
-    <nav class="tabs" aria-label="Views">
-      <button type="button" class="tab-btn active" data-tab="active" aria-selected="true">Active List</button>
-      <button type="button" class="tab-btn" data-tab="history" aria-selected="false">History</button>
+    <nav class="tabs" aria-label="Peržiūros">
+      <button type="button" class="tab-btn active" data-tab="active" aria-selected="true">Aktyvus sąrašas</button>
+      <button type="button" class="tab-btn" data-tab="history" aria-selected="false">Istorija</button>
     </nav>
     <div class="progress-wrap" aria-live="polite">
-      <div class="progress-text"><span id="progressLabel">0 / 0 items bought</span><span id="progressPct">0%</span></div>
+      <div class="progress-text"><span id="progressLabel">0 / 0 prekių nupirkta</span><span id="progressPct">0%</span></div>
       <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
     </div>
   </header>
@@ -259,53 +259,53 @@
     <!-- ACTIVE VIEW -->
     <section id="activeView">
       <form id="addForm" class="card" autocomplete="off">
-        <h2>Add item</h2>
+        <h2>Pridėti prekę</h2>
         <div class="form-grid">
-          <label class="field-name">Item name *
-            <input type="text" id="nameInput" placeholder="e.g. Apples" required>
+          <label class="field-name">Pavadinimas *
+            <input type="text" id="nameInput" placeholder="pvz., Obuoliai" required>
           </label>
-          <label>Quantity
-            <input type="text" id="qtyInput" placeholder="e.g. 2" inputmode="decimal">
+          <label>Kiekis
+            <input type="text" id="qtyInput" placeholder="pvz., 2" inputmode="decimal">
           </label>
-          <label>Unit
-            <input type="text" id="unitInput" placeholder="e.g. kg, pcs, pack">
+          <label>Vienetas
+            <input type="text" id="unitInput" placeholder="pvz., kg, vnt., pak.">
           </label>
-          <label>Category / aisle
-            <input type="text" id="categoryInput" placeholder="e.g. Produce" list="categories">
+          <label>Kategorija / skyrius
+            <input type="text" id="categoryInput" placeholder="pvz., Vaisiai ir daržovės" list="categories">
           </label>
-          <label>Added by
+          <label>Pridėjo
             <select id="addedByInput">
-              <option value="Person 1">Person 1</option>
-              <option value="Person 2">Person 2</option>
+              <option value="Person 1">1 asmuo</option>
+              <option value="Person 2">2 asmuo</option>
             </select>
           </label>
         </div>
-        <button type="submit" class="btn-primary">+ Add Item</button>
+        <button type="submit" class="btn-primary">+ Pridėti prekę</button>
       </form>
       <datalist id="categories">
-        <option value="Produce"></option>
-        <option value="Dairy"></option>
-        <option value="Bakery"></option>
-        <option value="Meat"></option>
-        <option value="Pantry"></option>
-        <option value="Frozen"></option>
-        <option value="Drinks"></option>
-        <option value="Household"></option>
-        <option value="Other"></option>
+        <option value="Vaisiai ir daržovės"></option>
+        <option value="Pieno produktai"></option>
+        <option value="Kepiniai"></option>
+        <option value="Mėsa"></option>
+        <option value="Sausi produktai"></option>
+        <option value="Šaldyti gaminiai"></option>
+        <option value="Gėrimai"></option>
+        <option value="Buitinės prekės"></option>
+        <option value="Kiti"></option>
       </datalist>
 
       <div class="card" style="display:flex;flex-direction:column;gap:12px;">
         <div class="actions-row">
-          <button type="button" id="archiveBtn" class="btn-primary" disabled>Close &amp; Archive List</button>
-          <button type="button" id="abandonBtn" class="btn-danger" disabled>Abandon List</button>
+          <button type="button" id="archiveBtn" class="btn-primary" disabled>Užbaigti ir archyvuoti sąrašą</button>
+          <button type="button" id="abandonBtn" class="btn-danger" disabled>Atsisakyti sąrašo</button>
         </div>
-        <p class="hint" id="archiveHint">Add at least one item to archive or abandon this list.</p>
+        <p class="hint" id="archiveHint">Pridėkite bent vieną prekę, kad galėtumėte archyvuoti arba atsisakyti šio sąrašo.</p>
       </div>
 
       <div id="itemsList" style="margin-top:12px;"></div>
       <div id="emptyActive" class="empty" style="margin-top:12px;">
-        <strong>Your list is empty</strong>
-        Add your first grocery item above to get started.
+        <strong>Jūsų sąrašas tuščias</strong>
+        Pridėkite pirmąją prekę aukščiau, kad pradėtumėte.
       </div>
     </section>
 
@@ -313,8 +313,8 @@
     <section id="historyView" hidden>
       <div id="historyList" style="display:flex;flex-direction:column;gap:12px;"></div>
       <div id="emptyHistory" class="empty">
-        <strong>No history yet</strong>
-        Archived lists will appear here after you close or abandon a list.
+        <strong>Dar nėra istorijos</strong>
+        Archyvuoti sąrašai čia pasirodys, kai užbaigsite arba atsisakysite sąrašo.
       </div>
     </section>
   </main>
@@ -323,15 +323,15 @@
 <!-- ABANDON MODAL -->
 <div id="abandonModal" class="modal-backdrop" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="abandonTitle">
-    <h2 id="abandonTitle">Abandon this list?</h2>
-    <p class="hint" style="margin:0;">Optionally note why the trip could not be completed. You can archive the whole list, or carry the unchecked items into a new active list.</p>
-    <label for="reasonInput">Reason (optional)
-      <textarea id="reasonInput" placeholder="e.g. Store closed, Out of stock"></textarea>
+    <h2 id="abandonTitle">Atsisakyti šio sąrašo?</h2>
+    <p class="hint" style="margin:0;">Pasirinktinai nurodykite, kodėl apsipirkimo kelionės nepavyko užbaigti. Galite archyvuoti visą sąrašą arba perkelti nepažymėtas prekes į naują aktyvų sąrašą.</p>
+    <label for="reasonInput">Priežastis (neprivaloma)
+      <textarea id="reasonInput" placeholder="pvz., Parduotuvė uždaryta, Prekių nebėra"></textarea>
     </label>
     <div class="modal-actions">
-      <button type="button" id="abandonArchiveBtn" class="btn-danger">Archive as Abandoned</button>
-      <button type="button" id="abandonCarryBtn" class="btn-primary">Carry Unchecked &amp; Archive</button>
-      <button type="button" id="abandonCancelBtn" class="btn-ghost">Cancel</button>
+      <button type="button" id="abandonArchiveBtn" class="btn-danger">Archyvuoti kaip atšauktą</button>
+      <button type="button" id="abandonCarryBtn" class="btn-primary">Perkelti nepažymėtas ir archyvuoti</button>
+      <button type="button" id="abandonCancelBtn" class="btn-ghost">Atšaukti</button>
     </div>
   </div>
 </div>
@@ -387,6 +387,16 @@
       .replace(/'/g, "&#39;");
   }
 
+  function addedByLabel(value) {
+    if (value === "Person 1") return "1 asmuo";
+    if (value === "Person 2") return "2 asmuo";
+    return value || "";
+  }
+
+  function statusLabel(status) {
+    return status === "Abandoned" ? "Atšaukta" : "Archyvuota";
+  }
+
   function clone(obj) {
     return JSON.parse(JSON.stringify(obj));
   }
@@ -395,7 +405,7 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
-      toast("Could not save to local storage.", true);
+      toast("Nepavyko išsaugoti į vietinę saugyklą.", true);
     }
   }
 
@@ -469,7 +479,7 @@
       parts.push('<span class="tag">' + esc([item.quantity, item.unit].filter(Boolean).join(" ")) + "</span>");
     }
     if (item.category) parts.push('<span class="tag">' + esc(item.category) + "</span>");
-    if (item.addedBy) parts.push('<span class="tag">Added by ' + esc(item.addedBy) + "</span>");
+    if (item.addedBy) parts.push('<span class="tag">Pridėjo: ' + esc(addedByLabel(item.addedBy)) + "</span>");
     return parts.length ? '<div class="item-meta">' + parts.join("") + "</div>" : "";
   }
 
@@ -487,19 +497,19 @@
         form.className = "edit-form";
         form.dataset.editId = item.id;
         form.innerHTML =
-          '<label>Name<input name="name" type="text" required value="' + esc(item.name) + '"></label>' +
-          '<label>Quantity<input name="quantity" type="text" inputmode="decimal" value="' + esc(item.quantity) + '"></label>' +
-          '<label>Unit<input name="unit" type="text" value="' + esc(item.unit) + '"></label>' +
-          '<label>Category<input name="category" type="text" list="categories" value="' + esc(item.category) + '"></label>' +
-          '<label>Added by<select name="addedBy"><option value="Person 1"' + (item.addedBy === "Person 1" ? " selected" : "") + '>Person 1</option><option value="Person 2"' + (item.addedBy === "Person 2" ? " selected" : "") + ">Person 2</option></select></label>" +
-          '<span class="edit-actions"><button type="submit" class="btn-primary icon-btn">Save</button><button type="button" class="btn-ghost icon-btn" data-action="cancel-edit">Cancel</button></span>';
+          '<label>Pavadinimas<input name="name" type="text" required value="' + esc(item.name) + '"></label>' +
+          '<label>Kiekis<input name="quantity" type="text" inputmode="decimal" value="' + esc(item.quantity) + '"></label>' +
+          '<label>Vienetas<input name="unit" type="text" value="' + esc(item.unit) + '"></label>' +
+          '<label>Kategorija<input name="category" type="text" list="categories" value="' + esc(item.category) + '"></label>' +
+          '<label>Pridėjo<select name="addedBy"><option value="Person 1"' + (item.addedBy === "Person 1" ? " selected" : "") + '>1 asmuo</option><option value="Person 2"' + (item.addedBy === "Person 2" ? " selected" : "") + ">2 asmuo</option></select></label>" +
+          '<span class="edit-actions"><button type="submit" class="btn-primary icon-btn">Išsaugoti</button><button type="button" class="btn-ghost icon-btn" data-action="cancel-edit">Atšaukti</button></span>';
         row.appendChild(form);
       } else {
         row.innerHTML =
-          '<span class="check-wrap"><input type="checkbox" data-action="toggle" data-id="' + esc(item.id) + '"' + (item.done ? " checked" : "") + ' aria-label="Mark ' + esc(item.name) + ' as bought"></span>' +
+          '<span class="check-wrap"><input type="checkbox" data-action="toggle" data-id="' + esc(item.id) + '"' + (item.done ? " checked" : "") + ' aria-label="Pažymėti kaip nupirktą: ' + esc(item.name) + '"></span>' +
           '<div class="item-body"><div class="item-name">' + esc(item.name) + "</div>" + metaHtml(item) + "</div>" +
-          '<span class="item-actions"><button type="button" class="icon-btn btn-ghost" data-action="edit" data-id="' + esc(item.id) + '" aria-label="Edit ' + esc(item.name) + '">Edit</button>' +
-          '<button type="button" class="icon-btn btn-ghost danger" data-action="delete" data-id="' + esc(item.id) + '" aria-label="Delete ' + esc(item.name) + '">Delete</button></span>';
+          '<span class="item-actions"><button type="button" class="icon-btn btn-ghost" data-action="edit" data-id="' + esc(item.id) + '" aria-label="Redaguoti: ' + esc(item.name) + '">Redaguoti</button>' +
+          '<button type="button" class="icon-btn btn-ghost danger" data-action="delete" data-id="' + esc(item.id) + '" aria-label="Ištrinti: ' + esc(item.name) + '">Ištrinti</button></span>';
       }
       itemsList.appendChild(row);
     });
@@ -521,17 +531,17 @@
       var head = document.createElement("div");
       head.className = "history-head";
       head.innerHTML =
-        '<span class="badge ' + (entry.status === "Completed" ? "completed" : "abandoned") + '">' + esc(entry.status) + "</span>" +
+        '<span class="badge ' + (entry.status === "Completed" ? "completed" : "abandoned") + '">' + esc(statusLabel(entry.status)) + "</span>" +
         '<span class="history-meta">' + esc(new Date(entry.createdAt).toLocaleString()) + "</span>" +
-        '<span class="history-meta">' + bought + "/" + entry.items.length + " bought</span>" +
+        '<span class="history-meta">' + bought + "/" + entry.items.length + " nupirkta</span>" +
         '<span style="flex:1"></span>' +
-        '<button type="button" class="icon-btn btn-ghost" data-history-action="toggle" data-id="' + esc(entry.id) + '" aria-expanded="' + expanded + '">' + (expanded ? "Hide" : "Expand") + "</button>";
+        '<button type="button" class="icon-btn btn-ghost" data-history-action="toggle" data-id="' + esc(entry.id) + '" aria-expanded="' + expanded + '">' + (expanded ? "Slėpti" : "Rodyti") + "</button>";
       card.appendChild(head);
 
       if (entry.reason) {
         var reason = document.createElement("p");
         reason.className = "history-reason";
-        reason.textContent = "Reason: " + entry.reason;
+        reason.textContent = "Priežastis: " + entry.reason;
         card.appendChild(reason);
       }
 
@@ -542,9 +552,9 @@
           var li = document.createElement("li");
           var details = [item.quantity, item.unit].filter(Boolean).join(" ");
           if (item.category) details += (details ? " · " : "") + item.category;
-          if (item.addedBy) details += (details ? " · " : "") + "Added by " + item.addedBy;
+          if (item.addedBy) details += (details ? " · " : "") + "Pridėjo: " + addedByLabel(item.addedBy);
           li.innerHTML = "<span>" + esc(item.name) + (details ? ' <span class="bought">(' + esc(details) + ")</span>" : "") + "</span>" +
-            '<span class="bought">' + (item.done ? "✓ Bought" : "○ Not bought") + "</span>";
+            '<span class="bought">' + (item.done ? "✓ Nupirkta" : "○ Nenupirkta") + "</span>";
           ul.appendChild(li);
         });
         card.appendChild(ul);
@@ -552,9 +562,9 @@
         var actions = document.createElement("div");
         actions.className = "history-actions";
         actions.innerHTML =
-          '<button type="button" class="btn-primary" data-history-action="restore" data-id="' + esc(entry.id) + '">Restore as Active List</button>' +
-          '<button type="button" class="btn-ghost" data-history-action="duplicate" data-id="' + esc(entry.id) + '">Duplicate into Active List</button>' +
-          '<button type="button" class="btn-danger" data-history-action="delete" data-id="' + esc(entry.id) + '">Delete</button>';
+          '<button type="button" class="btn-primary" data-history-action="restore" data-id="' + esc(entry.id) + '">Atkurti kaip aktyvų sąrašą</button>' +
+          '<button type="button" class="btn-ghost" data-history-action="duplicate" data-id="' + esc(entry.id) + '">Kopijuoti į aktyvų sąrašą</button>' +
+          '<button type="button" class="btn-danger" data-history-action="delete" data-id="' + esc(entry.id) + '">Ištrinti</button>';
         card.appendChild(actions);
       }
 
@@ -566,7 +576,7 @@
     var total = state.items.length;
     var bought = state.items.filter(function (i) { return i.done; }).length;
     var pct = total ? Math.round((bought / total) * 100) : 0;
-    progressLabel.textContent = bought + " / " + total + " items bought";
+    progressLabel.textContent = bought + " / " + total + " prekių nupirkta";
     progressPct.textContent = pct + "%";
     progressFill.style.width = pct + "%";
     progressFill.classList.toggle("complete", total > 0 && bought === total);
@@ -576,12 +586,12 @@
     archiveBtn.disabled = !hasItems;
     abandonBtn.disabled = !hasItems;
     archiveBtn.classList.toggle("ready", allDone);
-    archiveBtn.textContent = allDone ? "✓ Close & Archive List (100% Done)" : "Close & Archive List";
+    archiveBtn.textContent = allDone ? "✓ Užbaigti ir archyvuoti sąrašą (100% atlikta)" : "Užbaigti ir archyvuoti sąrašą";
     archiveHint.textContent = !hasItems
-      ? "Add at least one item to archive or abandon this list."
+      ? "Pridėkite bent vieną prekę, kad galėtumėte archyvuoti arba atsisakyti šio sąrašo."
       : allDone
-        ? "All items are bought — ready to close & archive!"
-        : bought + " of " + total + " items bought. You can still archive now, or abandon the trip.";
+        ? "Visos prekės nupirktos — galima užbaigti ir archyvuoti!"
+        : bought + " iš " + total + " prekių nupirkta. Sąrašą vis tiek galite archyvuoti dabar arba atsisakyti kelionės.";
   }
 
   function render() {
@@ -617,7 +627,7 @@
     e.preventDefault();
     var name = nameInput.value.trim();
     if (!name) {
-      toast("Please enter an item name.", true);
+      toast("Įveskite prekės pavadinimą.", true);
       nameInput.focus();
       return;
     }
@@ -635,7 +645,7 @@
     nameInput.focus();
     save();
     render();
-    toast("Item added: " + name);
+    toast("Prekė pridėta: " + name);
   });
 
   // Items: toggle / edit / delete / save edit
@@ -665,7 +675,7 @@
       if (editingId === id) editingId = null;
       save();
       render();
-      toast("Deleted" + (item ? ": " + item.name : ""));
+      toast("Ištrinta" + (item ? ": " + item.name : ""));
     } else if (btn.dataset.action === "cancel-edit") {
       editingId = null;
       render();
@@ -680,7 +690,7 @@
     if (!item) return;
     var name = form.elements.name.value.trim();
     if (!name) {
-      toast("Item name cannot be empty.", true);
+      toast("Prekės pavadinimas negali būti tuščias.", true);
       return;
     }
     item.name = name;
@@ -691,7 +701,7 @@
     editingId = null;
     save();
     render();
-    toast("Item updated: " + name);
+    toast("Prekė atnaujinta: " + name);
   });
 
   // Tabs
@@ -710,7 +720,7 @@
   // Archive
   archiveBtn.addEventListener("click", function () {
     archiveCurrent("Completed", "");
-    toast("List archived");
+    toast("Sąrašas archyvuotas");
   });
 
   // Abandon modal
@@ -736,13 +746,13 @@
     var reason = reasonInput.value.trim();
     closeAbandon();
     archiveCurrent("Abandoned", reason);
-    toast("List archived as Abandoned");
+    toast("Sąrašas archyvuotas kaip atšauktas");
   });
   abandonCarryBtn.addEventListener("click", function () {
     var reason = reasonInput.value.trim();
     var unchecked = state.items.filter(function (i) { return !i.done; }).map(freshCopy);
     if (!unchecked.length) {
-      toast("No unchecked items to carry over.", true);
+      toast("Nepažymėtų prekių perkelti nėra.", true);
       return;
     }
     closeAbandon();
@@ -750,7 +760,7 @@
     state.items = unchecked;
     save();
     render();
-    toast("Unchecked items carried over (" + unchecked.length + ")");
+    toast("Nepažymėtos prekės perkeltos (" + unchecked.length + ")");
   });
 
   // History actions
@@ -772,21 +782,21 @@
       editingId = null;
       save();
       render();
-      toast("List restored to active list");
+      toast("Sąrašas atkurtas į aktyvų sąrašą");
       document.querySelector('[data-tab="active"]').click();
     } else if (btn.dataset.historyAction === "duplicate") {
       var copies = state.history[idx].items.map(freshCopy);
       state.items = state.items.concat(copies);
       save();
       render();
-      toast("Duplicated " + copies.length + " item(s) into active list");
+      toast("Kopijuota " + copies.length + " prekių (-ės) į aktyvų sąrašą");
       document.querySelector('[data-tab="active"]').click();
     } else if (btn.dataset.historyAction === "delete") {
       state.history.splice(idx, 1);
       if (expandedHistoryId === id) expandedHistoryId = null;
       save();
       render();
-      toast("Archived list deleted");
+      toast("Archyvuotas sąrašas ištrintas");
     }
   });
 
