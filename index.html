@@ -388,8 +388,8 @@
   var LEGACY_STORAGE_KEY = "groceryList.v1";
   var SCHEMA_VERSION = 1;
   var SYNC_CONFIG = {
-    SUPABASE_URL: "",      // e.g. "https://abcdefg.supabase.co"
-    SUPABASE_ANON_KEY: "", // the project's anon / publishable key
+    SUPABASE_URL: "https://dvpsjxrkiozsiqfnsfvi.supabase.co",
+    SUPABASE_ANON_KEY: "sb_publishable_uhGfzxNaHEWU6L_cnQVIDw_wg6Ns24C",
     TABLE: "grocery_lists"
   };
   var POLL_INTERVAL_MS = 8000;
@@ -567,7 +567,8 @@
   // when the client can be loaded. Polling in the app layer covers the
   // case where Realtime is unavailable. All methods are async.
   function SupabaseAdapter(url, anonKey, table, id) {
-    this.url = String(url).trim().replace(/\/+$/, "");
+    // Accept a bare project URL or one pasted with a /rest/v1 suffix.
+    this.url = String(url).trim().replace(/\/+$/, "").replace(/(\/rest\/v1|\/rest)$/, "");
     this.anonKey = String(anonKey).trim();
     this.table = table || "grocery_lists";
     this.id = id;
